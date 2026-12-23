@@ -1,22 +1,24 @@
-import { useEffect, useState } from 'react'
-import { Alert, App, Button, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Spin } from 'antd'
-import { ArrowLeftOutlined, BuildOutlined, CheckCircleOutlined, DeleteOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Alert, Col, Form, Input, Row, Select, Space } from 'antd'
+import { BuildOutlined } from '@ant-design/icons'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import NumberInput from '../../components/NumberInput'
 import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
 import type { PressEntry, PressEntryRequest } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import DocStatusTag from '../store/DocStatusTag'
-import { dateTime, qty, shortDate } from '../store/format'
-import { useCurrentShift, useProdMachineLinks, useProdMachines, useProdShifts } from './api'
+import { qty, shortDate } from '../store/format'
 import { pickMachine } from '../masters/machines/layout'
+import { DocumentPlaceholder, DocumentStatusAlerts, DraftEditorButtons, DraftEditorDialogs } from '../documents/DraftEditorParts'
+import { useDraftEditor } from '../documents/useDraftEditor'
+import { useProdMachineLinks, useProdMachines } from './api'
 import { useCancelEntry, useDeleteEntry, usePostEntry, usePressEntry, useSaveEntry, useSilos } from './pressApi'
-import ReasonModal from './ReasonModal'
+import ShiftFields from './ShiftFields'
+import { useStartInCurrentShift } from './useStartInCurrentShift'
 
 const BASE = '/production/press-entries'
 
@@ -40,13 +42,9 @@ export default function PressEntryPage() {
 
 function EntryEditor({ entryId }: { entryId?: number }) {
   const { t } = useTranslation()
-  const { message } = App.useApp()
-  const navigate = useNavigate()
-  const location = useLocation()
   const [params] = useSearchParams()
   const { can, currentPlant } = useAuth()
   const isNew = entryId === undefined
-  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate(BASE))
 
   const entryQuery = usePressEntry(entryId)
   const entry = entryQuery.data
@@ -54,18 +52,9 @@ function EntryEditor({ entryId }: { entryId?: number }) {
   const canEntry = can('PRESS_ENTRY')
   const editable = canEntry && (isNew || entry?.status === 'DRAFT')
 
-  const current = useCurrentShift()
-  const shifts = useProdShifts()
   const machines = useProdMachines(plantId)
   const links = useProdMachineLinks(editable ? plantId : undefined)
   const silos = useSilos(plantId)
-
-  const save = useSaveEntry()
-  const post = usePostEntry()
-  const cancel = useCancelEntry()
-  const remove = useDeleteEntry()
-  const [confirmPost, setConfirmPost] = useState(false)
-  const [cancelling, setCancelling] = useState(false)
 
   const [form] = Form.useForm<FormValues>()
   const pressId = Form.useWatch('pressId', form) as number | undefined
@@ -74,11 +63,12 @@ function EntryEditor({ entryId }: { entryId?: number }) {
   const dryerRejects = Form.useWatch('dryerRejects', form) as number | undefined
   const weight = Form.useWatch('greenWeightKg', form) as number | undefined
 
+  useStartInCurrentShift(form, isNew)
   useEffect(() => {
     if (entry) form.setFieldsValue(toForm(entry))
   }, [entry, form])
 
-  // New entry: today's shift, and the press it was opened for (?press=12 from a card on the press home), or the
+  // New entry: the press it was opened for (?press=12 from a card on the press home), or the
   // plant's only press. No design: green tiles have none, the printer gives it.
   const presses = (machines.data ?? []).filter((m) => m.type === 'PRESS')
   const onlyPress = presses.length === 1 ? presses[0].id : undefined
@@ -86,11 +76,7 @@ function EntryEditor({ entryId }: { entryId?: number }) {
     if (!isNew) return
     const fromUrl = Number(params.get('press')) || onlyPress
     if (fromUrl && !form.getFieldValue('pressId')) form.setFieldValue('pressId', fromUrl)
-    if (current.data) {
-      if (!form.isFieldTouched('prodDate')) form.setFieldValue('prodDate', dayjs(current.data.prodDate))
-      if (!form.isFieldTouched('shiftId') && current.data.shiftId) form.setFieldValue('shiftId', current.data.shiftId)
-    }
-  }, [isNew, params, onlyPress, current.data, form])
+  }, [isNew, params, onlyPress, form])
 
   // New entry: the dryer after this press in the layout (or the plant's only dryer), until the supervisor picks.
   useEffect(() => {
@@ -114,64 +100,21 @@ function EntryEditor({ entryId }: { entryId?: number }) {
   const loss = pressed ? (((pressRejects ?? 0) + (dryerRejects ?? 0)) * 100) / pressed : undefined
   const auto = autoPowder(pressed, weight)
 
-  async function saveDraft(): Promise<PressEntry | undefined> {
-    let v: FormValues
-    try {
-      v = await form.validateFields()
-    } catch {
-      return undefined
-    }
-    try {
-      return await save.mutateAsync({ id: entryId, body: { ...v, plantId: plantId!, prodDate: v.prodDate.format('YYYY-MM-DD'), remarks: v.remarks?.trim() || undefined } })
-    } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
-      return undefined
-    }
-  }
-
-  const onSave = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    message.success(t('common.saved'))
-    if (isNew) navigate(`${BASE}/${saved.id}`, { replace: true })
-  }
-
-  const onPostConfirmed = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    try {
-      const done = await post.mutateAsync(saved.id)
-      message.success(t('store.postedOk', { no: done.entryNo }))
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-    setConfirmPost(false)
-    if (isNew) navigate(`${BASE}/${saved.id}`, { replace: true })
-  }
-
-  const onDelete = async () => {
-    try {
-      await remove.mutateAsync(entryId!)
-      message.success(t('store.deleted'))
-      navigate(BASE)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
-
-  const onCancel = async (reason: string) => {
-    try {
-      await cancel.mutateAsync({ id: entryId!, reason })
-      message.success(t('store.cancelOk', { no: entry?.entryNo }))
-      setCancelling(false)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
+  const editor = useDraftEditor({
+    id: entryId,
+    base: BASE,
+    form,
+    current: entry,
+    numberOf: (d) => d.entryNo,
+    toBody: (v) => ({ ...v, plantId: plantId!, prodDate: v.prodDate.format('YYYY-MM-DD'), remarks: v.remarks?.trim() || undefined }),
+    save: useSaveEntry(),
+    post: usePostEntry(),
+    remove: useDeleteEntry(),
+    cancel: useCancelEntry(),
+  })
 
   if (isNew && !currentPlant) return <NoPlant />
-  if (entryQuery.isLoading) return <div className="center-block"><Spin size="large" /></div>
-  if (!isNew && !entry) return <div className="panel"><EmptyState title={t('store.notFound')} action={<Link to={BASE}>{t('common.back')}</Link>} /></div>
+  if (entryQuery.isLoading || (!isNew && !entry)) return <DocumentPlaceholder loading={entryQuery.isLoading} base={BASE} />
 
   const required = { required: true, message: t('common.required') }
   const noPress = editable && machines.data !== undefined && presses.length === 0
@@ -189,44 +132,14 @@ function EntryEditor({ entryId }: { entryId?: number }) {
         )}
         icon={<BuildOutlined />}
         extra={(
-          <Space wrap>
-            <Button icon={<ArrowLeftOutlined />} onClick={goBack}>{t('common.back')}</Button>
-            {editable && !isNew && (
-              <Popconfirm title={t('store.deleteTitle')} okText={t('common.delete')} cancelText={t('common.cancel')}
-                okButtonProps={{ danger: true }} onConfirm={onDelete}>
-                <Button danger icon={<DeleteOutlined />} loading={remove.isPending}>{t('store.deleteDraft')}</Button>
-              </Popconfirm>
-            )}
-            {editable && <Button icon={<SaveOutlined />} loading={save.isPending && !confirmPost} onClick={onSave}>{t('store.saveDraft')}</Button>}
-            {editable && (
-              <Button type="primary" icon={<CheckCircleOutlined />} disabled={save.isPending || post.isPending}
-                onClick={async () => {
-                  try {
-                    await form.validateFields()
-                    setConfirmPost(true)
-                  } catch {
-                    /* shown under the fields */
-                  }
-                }}>
-                {t('store.post')}
-              </Button>
-            )}
-            {entry?.status === 'POSTED' && can('PRODUCTION_CANCEL') && (
-              <Button danger icon={<StopOutlined />} onClick={() => setCancelling(true)}>{t('press.cancelEntry')}</Button>
-            )}
-          </Space>
+          <DraftEditorButtons editor={editor} editable={editable} cancelText={t('press.cancelEntry')}
+            canCancel={entry?.status === 'POSTED' && can('PRODUCTION_CANCEL')} />
         )}
       />
 
       <FadeIn delay={0.04}>
         {noPress && <Alert className="doc-alert" type="warning" showIcon title={t('prod.noMachines', { type: t('machineType.PRESS') })} />}
-        {entry?.status === 'POSTED' && (
-          <Alert className="doc-alert" type="success" showIcon title={t('store.postedInfo', { by: entry.postedBy, at: dateTime(entry.postedAt) })} />
-        )}
-        {entry?.status === 'CANCELLED' && (
-          <Alert className="doc-alert" type="error" showIcon
-            title={t('store.cancelledInfo', { by: entry.cancelledBy, at: dateTime(entry.cancelledAt), reason: entry.cancelReason })} />
-        )}
+        <DocumentStatusAlerts doc={entry} />
         {entry && entry.status === 'POSTED' && entry.untracedTon > 0 && (
           <Alert className="doc-alert" type="warning" showIcon title={`${t('press.untraced')}: ${qty(entry.untracedTon, 3)} T. ${t('press.untracedHint')}`} />
         )}
@@ -255,16 +168,7 @@ function EntryEditor({ entryId }: { entryId?: number }) {
                 <Select options={ofType('PRESS', entry && { id: entry.pressId, code: entry.pressCode })} loading={machines.isLoading} />
               </Form.Item>
             </Col>
-            <Col xs={12} md={6}>
-              <Form.Item name="prodDate" label={t('prod.prodDate')} rules={[required]}>
-                <DatePicker format="DD-MM-YYYY" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
-              </Form.Item>
-            </Col>
-            <Col xs={12} md={6}>
-              <Form.Item name="shiftId" label={t('prod.shift')} rules={[required]}>
-                <Select options={(shifts.data ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} />
-              </Form.Item>
-            </Col>
+            <ShiftFields />
             <Col xs={12} md={6}>
               <Form.Item name="siloId" label={t('press.silo')} rules={[required]} extra={editable ? t('press.powderHint') : undefined}>
                 <Select options={ofType('SILO', entry && { id: entry.siloId, code: entry.siloCode })} loading={machines.isLoading} />
@@ -283,12 +187,12 @@ function EntryEditor({ entryId }: { entryId?: number }) {
           <Row gutter={16}>
             <Col xs={8} md={4}>
               <Form.Item name="pressedCount" label={t('press.pressed')} rules={[required]}>
-                <InputNumber<number> min={1} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+                <NumberInput whole min={1} />
               </Form.Item>
             </Col>
             <Col xs={8} md={4}>
               <Form.Item name="pressRejects" label={t('press.pressRejects')}>
-                <InputNumber<number> min={0} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+                <NumberInput whole />
               </Form.Item>
             </Col>
             <Col xs={8} md={4}>
@@ -298,7 +202,7 @@ function EntryEditor({ entryId }: { entryId?: number }) {
                     if (pressed && (v ?? 0) + (pressRejects ?? 0) > pressed) throw new Error(t('press.rejectsTooMany'))
                   },
                 }]}>
-                <InputNumber<number> min={0} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+                <NumberInput whole />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
@@ -309,7 +213,7 @@ function EntryEditor({ entryId }: { entryId?: number }) {
             </Col>
             <Col xs={12} md={6}>
               <Form.Item name="greenWeightKg" label={t('press.greenWeight')}>
-                <InputNumber<number> min={0} max={200} step={0.1} suffix="kg" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput max={200} step={0.1} suffix="kg" />
               </Form.Item>
             </Col>
             <Col xs={12} md={6}>
@@ -320,7 +224,7 @@ function EntryEditor({ entryId }: { entryId?: number }) {
                     if (v == null && !weight) throw new Error(t('common.required'))
                   },
                 }]}>
-                <InputNumber<number> min={0} suffix="T" style={{ width: '100%' }} inputMode="decimal"
+                <NumberInput suffix="T"
                   placeholder={auto !== undefined ? qty(auto, 3) : undefined} />
               </Form.Item>
             </Col>
@@ -332,27 +236,27 @@ function EntryEditor({ entryId }: { entryId?: number }) {
           <Row gutter={16}>
             <Col xs={12} md={4}>
               <Form.Item name="pressure" label={t('press.pressure')}>
-                <InputNumber<number> min={0} suffix="kg/cm²" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput suffix="kg/cm²" />
               </Form.Item>
             </Col>
             <Col xs={12} md={4}>
               <Form.Item name="cyclesPerMin" label={t('press.cycles')}>
-                <InputNumber<number> min={0} max={99} step={0.1} style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput max={99} step={0.1} />
               </Form.Item>
             </Col>
             <Col xs={12} md={4}>
               <Form.Item name="thicknessMm" label={t('press.thickness')}>
-                <InputNumber<number> min={0} max={99} step={0.1} suffix="mm" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput max={99} step={0.1} suffix="mm" />
               </Form.Item>
             </Col>
             <Col xs={12} md={4}>
               <Form.Item name="dryerTemp" label={t('press.dryerTemp')}>
-                <InputNumber<number> min={0} max={999} suffix="°C" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput max={999} suffix="°C" />
               </Form.Item>
             </Col>
             <Col xs={12} md={4}>
               <Form.Item name="dryerMoisture" label={t('press.dryerMoisture')}>
-                <InputNumber<number> min={0} max={20} step={0.1} suffix="%" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput max={20} step={0.1} suffix="%" />
               </Form.Item>
             </Col>
             <Col xs={24} md={4}>
@@ -364,19 +268,8 @@ function EntryEditor({ entryId }: { entryId?: number }) {
         </FadeIn>
       </Form>
 
-      <Modal open={confirmPost} title={t('press.postTitle')} okText={t('store.post')} cancelText={t('common.cancel')}
-        confirmLoading={save.isPending || post.isPending} onOk={onPostConfirmed} onCancel={() => setConfirmPost(false)}>
-        {t('press.postHint')}
-      </Modal>
-      <ReasonModal
-        open={cancelling}
-        title={t('store.cancelTitle', { no: entry?.entryNo })}
-        hint={t('press.cancelEntryHint')}
-        okText={t('press.cancelEntry')}
-        loading={cancel.isPending}
-        onOk={onCancel}
-        onClose={() => setCancelling(false)}
-      />
+      <DraftEditorDialogs editor={editor} no={entry?.entryNo} postTitle={t('press.postTitle')} postHint={t('press.postHint')}
+        cancelText={t('press.cancelEntry')} cancelHint={t('press.cancelEntryHint')} />
     </>
   )
 }

@@ -4,9 +4,9 @@ import { AppstoreOutlined, AuditOutlined, GoldOutlined, SketchOutlined, TrophyOu
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../components/PageHeader'
-import CountUp from '../../components/CountUp'
 import EmptyState from '../../components/EmptyState'
-import { FadeIn, Stagger, StaggerItem } from '../../components/motion'
+import { FadeIn } from '../../components/motion'
+import StatTiles, { type StatTile } from '../../components/StatTiles'
 import { useAuth } from '../../auth/AuthContext'
 import NoPlant from '../store/NoPlant'
 import { qty, shortDate } from '../store/format'
@@ -43,10 +43,10 @@ export default function FinishingPage() {
   const polishLoss = today && pct(today.polishRejects, today.polishIn)
   const brokenPct = today && pct(today.broken, today.sorted)
 
-  const tiles = [
+  const tiles: StatTile[] = [
     { key: 'polished', icon: <SketchOutlined />, label: t('finishing.polishedToday'), value: today && today.polishIn - today.polishRejects,
       sub: polishLoss && t('line.lossPct', { pct: polishLoss }), tint: ['#EEF2F8', '#34507A'] },
-    { key: 'packed', icon: <GoldOutlined />, label: t('finishing.packedToday'), value: today?.boxes, suffix: ` ${t('finishing.boxes').toLowerCase()}`,
+    { key: 'packed', icon: <GoldOutlined />, label: t('finishing.packedToday'), value: today?.boxes, suffix: <small className="stat-suffix">{` ${t('finishing.boxes').toLowerCase()}`}</small>,
       sub: today && `${qty(today.packedSqm, 0)} m²`, tint: ['#FDEEE8', '#A8401F'] },
     { key: 'top', icon: <TrophyOutlined />, label: t('finishing.topToday', { grade: top }),
       text: today?.topPct != null ? `${qty(today.topPct, 1)} %` : '–',
@@ -58,23 +58,7 @@ export default function FinishingPage() {
     <>
       <PageHeader title={t('finishing.hubTitle')} subtitle={subtitle} icon={<AppstoreOutlined />} />
 
-      <Stagger className="stat-grid">
-        {tiles.map((tile) => (
-          <StaggerItem key={tile.key}>
-            <div className="stat-card">
-              <span className="stat-icon" style={{ background: tile.tint[0], color: tile.tint[1] }}>{tile.icon}</span>
-              <span style={{ minWidth: 0 }}>
-                <div className="stat-value">
-                  {'text' in tile ? tile.text : tile.value === undefined ? '–' : <CountUp value={tile.value} />}
-                  {tile.suffix && <small className="stat-suffix">{tile.suffix}</small>}
-                </div>
-                <div className="stat-label">{tile.label}</div>
-                {tile.sub && <div className="cell-sub">{tile.sub}</div>}
-              </span>
-            </div>
-          </StaggerItem>
-        ))}
-      </Stagger>
+      <StatTiles tiles={tiles} />
 
       {today && today.grades.length > 0 && (
         <FadeIn delay={0.08} className="panel doc-panel">

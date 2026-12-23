@@ -3,9 +3,9 @@ import { App, Button, DatePicker, Drawer, Form, Input, InputNumber, Segmented, S
 import { BulbOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
-import { PM_KINDS, type PmKind, type PmTask } from '../../api/types'
 import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
+import { PM_KINDS, type PmKind, type PmTask } from '../../api/types'
 import { useCreatePmTasks, useMaintenanceMachines, useUpdatePmTask } from './maintenanceApi'
 import { PM_SUGGESTIONS, type PmSuggestion } from './pmSuggestions'
 
@@ -32,6 +32,7 @@ export default function PmTaskFormDrawer({ open, plantId, task, onClose }: {
 }) {
   const { t, i18n } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const size = useDrawerSize(600)
   const [form] = Form.useForm<Values>()
   const machines = useMaintenanceMachines(open ? plantId : undefined)
@@ -96,7 +97,7 @@ export default function PmTaskFormDrawer({ open, plantId, task, onClose }: {
       }
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 

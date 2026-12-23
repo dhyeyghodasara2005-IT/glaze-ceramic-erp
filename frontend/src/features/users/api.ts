@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, getJson } from '../../api/client'
 import type { PageResponse, User, UserCreateRequest, UserUpdateRequest } from '../../api/types'
 
 export interface UserSearch {
@@ -12,7 +12,7 @@ export interface UserSearch {
 export function useUsers(params: UserSearch, enabled = true) {
   return useQuery({
     queryKey: ['users', params],
-    queryFn: async () => (await api.get<PageResponse<User>>('/users', { params })).data,
+    queryFn: () => getJson<PageResponse<User>>('/users', params),
     // keep showing the old page while the next one loads (no flicker)
     placeholderData: keepPreviousData,
     enabled,

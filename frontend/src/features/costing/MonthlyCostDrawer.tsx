@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { App, Button, Drawer, Input, InputNumber, Space } from 'antd'
+import { App, Button, Drawer, Input, Space } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs from 'dayjs'
-import { errorMessage } from '../../api/errors'
-import type { MonthlyCostHead, MonthlyCostRow } from '../../api/types'
 import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
+import type { MonthlyCostHead, MonthlyCostRow } from '../../api/types'
 import { rupees } from '../labour/labourParts'
 import { useMonthlyCosts, useSaveMonthlyCosts } from './costingApi'
 
@@ -22,6 +23,7 @@ export default function MonthlyCostDrawer({ open, plantId, month, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const size = useDrawerSize(560)
   const rows = useMonthlyCosts(open ? { plantId, month } : null)
   const save = useSaveMonthlyCosts()
@@ -50,7 +52,7 @@ export default function MonthlyCostDrawer({ open, plantId, month, onClose }: {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -73,7 +75,7 @@ export default function MonthlyCostDrawer({ open, plantId, month, onClose }: {
                 <div className="cell-title">{t(`costing.heads.${r.head}`)}</div>
                 <div className="cell-sub">{t(`costing.headHints.${r.head}`)}</div>
               </div>
-              <InputNumber<number> min={0} precision={2} prefix="₹" inputMode="decimal" value={e.amount} style={{ width: '100%' }}
+              <NumberInput precision={2} prefix="₹" value={e.amount}
                 aria-label={t(`costing.heads.${r.head}`)} onChange={(v) => change(r, { amount: v ?? undefined })} />
               {r.lastMonth != null && e.amount == null && (
                 <Button type="link" size="small" className="cost-copy" onClick={() => change(r, { amount: r.lastMonth })}>

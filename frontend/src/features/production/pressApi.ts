@@ -1,18 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, cancelRecord, getJson, saveRecord } from '../../api/client'
 import type {
-  DesignOption,
-  DocStatus,
-  Lot,
-  LotOpenRequest,
-  LotStatus,
-  LotSummary,
-  PageResponse,
-  PressEntry,
-  PressEntryRequest,
-  PressEntrySummary,
-  PressOverview,
-  SiloStatus,
+  DesignOption, DocStatus, Lot, LotOpenRequest, LotStatus, LotSummary, PageResponse, PressEntry, PressEntryRequest,
+  PressEntrySummary, PressOverview, SiloStatus,
 } from '../../api/types'
 import { useProdMutation } from './api'
 
@@ -21,7 +11,7 @@ import { useProdMutation } from './api'
 export function useDesignOptions() {
   return useQuery({
     queryKey: ['prod-lookup', 'designs'],
-    queryFn: async () => (await api.get<DesignOption[]>('/production/lookups/designs')).data,
+    queryFn: () => getJson<DesignOption[]>('/production/lookups/designs'),
     staleTime: 60_000,
   })
 }
@@ -29,7 +19,7 @@ export function useDesignOptions() {
 export function usePressOverview(plantId?: number) {
   return useQuery({
     queryKey: ['press-overview', plantId],
-    queryFn: async () => (await api.get<PressOverview>('/production/press/overview', { params: { plantId } })).data,
+    queryFn: () => getJson<PressOverview>('/production/press/overview', { plantId }),
     enabled: plantId !== undefined,
     refetchInterval: 60_000,
   })
@@ -38,7 +28,7 @@ export function usePressOverview(plantId?: number) {
 export function useSilos(plantId?: number) {
   return useQuery({
     queryKey: ['silos', plantId],
-    queryFn: async () => (await api.get<SiloStatus[]>('/production/silos', { params: { plantId } })).data,
+    queryFn: () => getJson<SiloStatus[]>('/production/silos', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -63,7 +53,7 @@ export interface LotSearch {
 export function useLots(params: LotSearch | null) {
   return useQuery({
     queryKey: ['lots', params],
-    queryFn: async () => (await api.get<PageResponse<LotSummary>>('/production/lots', { params })).data,
+    queryFn: () => getJson<PageResponse<LotSummary>>('/production/lots', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -73,7 +63,7 @@ export function useLots(params: LotSearch | null) {
 export function useSelectableLots(plantId?: number) {
   return useQuery({
     queryKey: ['selectable-lots', plantId],
-    queryFn: async () => (await api.get<LotSummary[]>('/production/lots/selectable', { params: { plantId } })).data,
+    queryFn: () => getJson<LotSummary[]>('/production/lots/selectable', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -81,7 +71,7 @@ export function useSelectableLots(plantId?: number) {
 export function useLot(id?: number) {
   return useQuery({
     queryKey: ['lot', id],
-    queryFn: async () => (await api.get<Lot>(`/production/lots/${id}`)).data,
+    queryFn: () => getJson<Lot>(`/production/lots/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -93,9 +83,8 @@ export const useCloseLot = () =>
   useProdMutation('lot', async (id: number) => (await api.post<Lot>(`/production/lots/${id}/close`)).data)
 
 export const useCancelLot = () =>
-  useProdMutation('lot', async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<Lot>(`/production/lots/${id}/cancel`, { reason })).data,
-  )
+  useProdMutation('lot', (cancelled: { id: number; reason: string }) =>
+    cancelRecord<Lot>('/production/lots', cancelled))
 
 // ---- press entries ----
 
@@ -112,7 +101,7 @@ export interface EntrySearch {
 export function usePressEntries(params: EntrySearch | null) {
   return useQuery({
     queryKey: ['press-entries', params],
-    queryFn: async () => (await api.get<PageResponse<PressEntrySummary>>('/production/press-entries', { params })).data,
+    queryFn: () => getJson<PageResponse<PressEntrySummary>>('/production/press-entries', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -121,25 +110,21 @@ export function usePressEntries(params: EntrySearch | null) {
 export function usePressEntry(id?: number) {
   return useQuery({
     queryKey: ['press-entry', id],
-    queryFn: async () => (await api.get<PressEntry>(`/production/press-entries/${id}`)).data,
+    queryFn: () => getJson<PressEntry>(`/production/press-entries/${id}`),
     enabled: id !== undefined,
   })
 }
 
 export const useSaveEntry = () =>
-  useProdMutation('press-entry', async ({ id, body }: { id?: number; body: PressEntryRequest }) =>
-    id
-      ? (await api.put<PressEntry>(`/production/press-entries/${id}`, body)).data
-      : (await api.post<PressEntry>('/production/press-entries', body)).data,
-  )
+  useProdMutation('press-entry', (form: { id?: number; body: PressEntryRequest }) =>
+    saveRecord<PressEntry>('/production/press-entries', form))
 
 export const usePostEntry = () =>
   useProdMutation('press-entry', async (id: number) => (await api.post<PressEntry>(`/production/press-entries/${id}/post`)).data)
 
 export const useCancelEntry = () =>
-  useProdMutation('press-entry', async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<PressEntry>(`/production/press-entries/${id}/cancel`, { reason })).data,
-  )
+  useProdMutation('press-entry', (cancelled: { id: number; reason: string }) =>
+    cancelRecord<PressEntry>('/production/press-entries', cancelled))
 
 export const useDeleteEntry = () =>
   useProdMutation('press-entry', async (id: number) => {

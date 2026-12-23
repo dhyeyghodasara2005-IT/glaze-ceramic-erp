@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, cancelRecord, getJson, saveRecord } from '../../api/client'
 import type {
   PageResponse, PartyType, PickOption, ProductMatch, SalesDesign, SalesOption, SalesOrder, SalesOrderRequest,
   SalesOrderStatus, SalesOrderSummary, SalesOrderType, SalesParty, TruckRequest,
@@ -21,7 +21,7 @@ export interface SalesSearch {
 export function useSalesOrders(params: SalesSearch | null) {
   return useQuery({
     queryKey: ['sales-orders', params],
-    queryFn: async () => (await api.get<PageResponse<SalesOrderSummary>>('/sales/orders', { params })).data,
+    queryFn: () => getJson<PageResponse<SalesOrderSummary>>('/sales/orders', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -30,7 +30,7 @@ export function useSalesOrders(params: SalesSearch | null) {
 export function useSalesOrder(id?: number) {
   return useQuery({
     queryKey: ['sales-order', id],
-    queryFn: async () => (await api.get<SalesOrder>(`/sales/orders/${id}`)).data,
+    queryFn: () => getJson<SalesOrder>(`/sales/orders/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -39,7 +39,7 @@ export function useSalesOrder(id?: number) {
 export function useSalesParties(type?: PartyType) {
   return useQuery({
     queryKey: ['sales-parties', type],
-    queryFn: async () => (await api.get<SalesParty[]>('/sales/lookups/parties', { params: { type } })).data,
+    queryFn: () => getJson<SalesParty[]>('/sales/lookups/parties', { type }),
     enabled: type !== undefined,
     staleTime: 60_000,
   })
@@ -48,7 +48,7 @@ export function useSalesParties(type?: PartyType) {
 export function useSalesDesigns(enabled = true) {
   return useQuery({
     queryKey: ['sales-designs'],
-    queryFn: async () => (await api.get<SalesDesign[]>('/sales/lookups/designs')).data,
+    queryFn: () => getJson<SalesDesign[]>('/sales/lookups/designs'),
     enabled,
     staleTime: 5 * 60_000,
   })
@@ -57,7 +57,7 @@ export function useSalesDesigns(enabled = true) {
 export function useSalesGrades(enabled = true) {
   return useQuery({
     queryKey: ['sales-grades'],
-    queryFn: async () => (await api.get<SalesOption[]>('/sales/lookups/grades')).data,
+    queryFn: () => getJson<SalesOption[]>('/sales/lookups/grades'),
     enabled,
     staleTime: 5 * 60_000,
   })
@@ -90,9 +90,8 @@ function useSalesMutation<V, R extends SalesOrder | void>(fn: (vars: V) => Promi
 }
 
 export const useSaveSalesOrder = () =>
-  useSalesMutation(async ({ id, body }: { id?: number; body: SalesOrderRequest }) =>
-    id ? (await api.put<SalesOrder>(`/sales/orders/${id}`, body)).data : (await api.post<SalesOrder>('/sales/orders', body)).data,
-  )
+  useSalesMutation((form: { id?: number; body: SalesOrderRequest }) =>
+    saveRecord<SalesOrder>('/sales/orders', form))
 
 export const useConfirmSalesOrder = () =>
   useSalesMutation(async (id: number) => (await api.post<SalesOrder>(`/sales/orders/${id}/confirm`)).data)
@@ -101,9 +100,8 @@ export const useReopenSalesOrder = () =>
   useSalesMutation(async (id: number) => (await api.post<SalesOrder>(`/sales/orders/${id}/reopen`)).data)
 
 export const useCancelSalesOrder = () =>
-  useSalesMutation(async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<SalesOrder>(`/sales/orders/${id}/cancel`, { reason })).data,
-  )
+  useSalesMutation((cancelled: { id: number; reason: string }) =>
+    cancelRecord<SalesOrder>('/sales/orders', cancelled))
 
 export const useDeleteSalesOrder = () =>
   useSalesMutation(async (id: number) => {
@@ -130,7 +128,7 @@ export const useTickPick = () =>
 export function usePickOptions(orderId?: number, lineId?: number) {
   return useQuery({
     queryKey: ['pick-options', orderId, lineId],
-    queryFn: async () => (await api.get<PickOption[]>(`/sales/orders/${orderId}/lines/${lineId}/stock`)).data,
+    queryFn: () => getJson<PickOption[]>(`/sales/orders/${orderId}/lines/${lineId}/stock`),
     enabled: orderId !== undefined && lineId !== undefined,
   })
 }

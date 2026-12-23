@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Alert, App, Col, DatePicker, Form, Input, Modal, Row, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
 import type { LotOpenRequest, LotSummary } from '../../api/types'
 import { useCurrentShift, useProdMachines, useProdShifts } from './api'
 import { useDesignOptions, useOpenLot } from './pressApi'
@@ -25,6 +25,7 @@ export default function OpenLotModal({ open, plantId, printerId, running, onClos
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const openLot = useOpenLot()
   const designs = useDesignOptions()
@@ -58,7 +59,7 @@ export default function OpenLotModal({ open, plantId, printerId, running, onClos
       onClose()
       onOpened?.(lot.id)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

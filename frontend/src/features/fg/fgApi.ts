@@ -1,8 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, cancelRecord, getJson, saveRecord } from '../../api/client'
 import type {
-  DocStatus, FgDocType, FgDocument, FgDocumentRequest, FgDocumentSummary, FgGodown, FgGodownRequest, FgLedger, FgOption,
-  FgStockRow, GodownMap, PageResponse, PillarKind, PillarOption, PillarZone,
+  DocStatus, FgDocType, FgDocument, FgDocumentRequest, FgDocumentSummary, FgGodown, FgGodownRequest, FgLedger,
+  FgOption, FgStockRow, GodownMap, PageResponse, PillarKind, PillarOption, PillarZone,
 } from '../../api/types'
 
 // Step 5: /api/fg - finished-goods godowns, pillars, stock and the warehouse's documents
@@ -10,7 +10,7 @@ import type {
 export function useFgGodowns(plantId?: number) {
   return useQuery({
     queryKey: ['fg-godowns', plantId],
-    queryFn: async () => (await api.get<FgGodown[]>('/fg/godowns', { params: { plantId } })).data,
+    queryFn: () => getJson<FgGodown[]>('/fg/godowns', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -18,7 +18,7 @@ export function useFgGodowns(plantId?: number) {
 export function useGodownMap(godownId?: number) {
   return useQuery({
     queryKey: ['godown-map', godownId],
-    queryFn: async () => (await api.get<GodownMap>(`/fg/godowns/${godownId}/map`)).data,
+    queryFn: () => getJson<GodownMap>(`/fg/godowns/${godownId}/map`),
     enabled: godownId !== undefined,
     refetchInterval: 60_000,
   })
@@ -34,7 +34,7 @@ export interface FgStockSearch {
 export function useFgStock(params: FgStockSearch | null) {
   return useQuery({
     queryKey: ['fg-stock', params],
-    queryFn: async () => (await api.get<FgStockRow[]>('/fg/stock', { params })).data,
+    queryFn: () => getJson<FgStockRow[]>('/fg/stock', params),
     enabled: params !== null,
   })
 }
@@ -42,7 +42,7 @@ export function useFgStock(params: FgStockSearch | null) {
 export function useFgLedger(stockId?: number) {
   return useQuery({
     queryKey: ['fg-ledger', stockId],
-    queryFn: async () => (await api.get<FgLedger>(`/fg/stock/${stockId}`)).data,
+    queryFn: () => getJson<FgLedger>(`/fg/stock/${stockId}`),
     enabled: stockId !== undefined,
   })
 }
@@ -61,9 +61,8 @@ function useFgMutation<V, R>(fn: (vars: V) => Promise<R>) {
 }
 
 export const useSaveFgGodown = () =>
-  useFgMutation(async ({ id, body }: { id?: number; body: FgGodownRequest }) =>
-    id ? (await api.put<FgGodown>(`/fg/godowns/${id}`, body)).data : (await api.post<FgGodown>('/fg/godowns', body)).data,
-  )
+  useFgMutation((form: { id?: number; body: FgGodownRequest }) =>
+    saveRecord<FgGodown>('/fg/godowns', form))
 
 export const useAddPillars = () =>
   useFgMutation(async ({ godownId, body }: { godownId: number; body: { prefix: string; from: number; to: number; capacityPallets?: number } }) =>
@@ -87,7 +86,7 @@ export const useSetLayout = () =>
 export function useFastMovers(enabled = true) {
   return useQuery({
     queryKey: ['fast-movers'],
-    queryFn: async () => (await api.get<number[]>('/fg/designs/fast-movers')).data,
+    queryFn: () => getJson<number[]>('/fg/designs/fast-movers'),
     enabled,
   })
 }
@@ -106,7 +105,7 @@ export function useSetFastMover() {
 export function useFgDesigns(enabled = true) {
   return useQuery({
     queryKey: ['fg-designs'],
-    queryFn: async () => (await api.get<FgOption[]>('/fg/lookups/designs')).data,
+    queryFn: () => getJson<FgOption[]>('/fg/lookups/designs'),
     enabled,
     staleTime: 5 * 60_000,
   })
@@ -115,7 +114,7 @@ export function useFgDesigns(enabled = true) {
 export function useFgGrades(enabled = true) {
   return useQuery({
     queryKey: ['fg-grades'],
-    queryFn: async () => (await api.get<FgOption[]>('/fg/lookups/grades')).data,
+    queryFn: () => getJson<FgOption[]>('/fg/lookups/grades'),
     enabled,
     staleTime: 5 * 60_000,
   })
@@ -124,7 +123,7 @@ export function useFgGrades(enabled = true) {
 export function useFgPillars(plantId?: number) {
   return useQuery({
     queryKey: ['pillar-options', 'fg', plantId],
-    queryFn: async () => (await api.get<PillarOption[]>('/fg/lookups/pillars', { params: { plantId } })).data,
+    queryFn: () => getJson<PillarOption[]>('/fg/lookups/pillars', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -143,7 +142,7 @@ export interface FgDocSearch {
 export function useFgDocuments(params: FgDocSearch | null) {
   return useQuery({
     queryKey: ['fg-documents', params],
-    queryFn: async () => (await api.get<PageResponse<FgDocumentSummary>>('/fg/documents', { params })).data,
+    queryFn: () => getJson<PageResponse<FgDocumentSummary>>('/fg/documents', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -152,7 +151,7 @@ export function useFgDocuments(params: FgDocSearch | null) {
 export function useFgDocument(id?: number) {
   return useQuery({
     queryKey: ['fg-document', id],
-    queryFn: async () => (await api.get<FgDocument>(`/fg/documents/${id}`)).data,
+    queryFn: () => getJson<FgDocument>(`/fg/documents/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -172,17 +171,15 @@ function useFgDocMutation<V, R extends { id: number } | void>(fn: (vars: V) => P
 }
 
 export const useSaveFgDocument = () =>
-  useFgDocMutation(async ({ id, body }: { id?: number; body: FgDocumentRequest }) =>
-    id ? (await api.put<FgDocument>(`/fg/documents/${id}`, body)).data : (await api.post<FgDocument>('/fg/documents', body)).data,
-  )
+  useFgDocMutation((form: { id?: number; body: FgDocumentRequest }) =>
+    saveRecord<FgDocument>('/fg/documents', form))
 
 export const usePostFgDocument = () =>
   useFgDocMutation(async (id: number) => (await api.post<FgDocument>(`/fg/documents/${id}/post`)).data)
 
 export const useCancelFgDocument = () =>
-  useFgDocMutation(async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<FgDocument>(`/fg/documents/${id}/cancel`, { reason })).data,
-  )
+  useFgDocMutation((cancelled: { id: number; reason: string }) =>
+    cancelRecord<FgDocument>('/fg/documents', cancelled))
 
 export const useDeleteFgDocument = () =>
   useFgDocMutation(async (id: number) => {

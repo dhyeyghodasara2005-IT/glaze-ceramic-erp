@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react'
-import { Button, Card, DatePicker, Input, Select, Table, type TableColumnsType } from 'antd'
+import { Button, type TableColumnsType } from 'antd'
 import { PlusOutlined, SyncOutlined } from '@ant-design/icons'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import type { Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
-import { FadeIn } from '../../components/motion'
+import { DocumentTable, ListToolbar, StatusSelect } from '../../components/DocumentList'
+import { useListFilters } from '../../components/useListFilters'
+import { useOpenEditorFromUrl } from '../../components/useOpenEditorFromUrl'
 import { useAuth } from '../../auth/AuthContext'
 import { BODY_BATCH_STATUSES, type BodyBatchStatus, type BodyBatchSummary } from '../../api/types'
 import NoPlant from '../store/NoPlant'
@@ -20,30 +19,15 @@ const BASE = '/production/body-batches'
 export default function BodyBatchesPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [params] = useSearchParams()
   const { can, currentPlant } = useAuth()
 
-  const [search, setSearch] = useState<string>()
-  const [status, setStatus] = useState<BodyBatchStatus>()
-  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState(20)
+  const filters = useListFilters<BodyBatchStatus>()
   const { data, isFetching } = useBodyBatches(currentPlant ? {
     plantId: currentPlant.id,
-    status,
-    from: range?.[0]?.format('YYYY-MM-DD'),
-    to: range?.[1]?.format('YYYY-MM-DD'),
-    search,
-    page,
-    size: pageSize,
+    ...filters.query,
   } : null)
 
-  // From the search palette: ?open=12 or ?new=1 -> the batch page.
-  useEffect(() => {
-    const open = params.get('open')
-    if (open) navigate(`${BASE}/${open}`, { replace: true })
-    else if (params.get('new') === '1') navigate(`${BASE}/new`, { replace: true })
-  }, [params, navigate])
+  useOpenEditorFromUrl(BASE)
 
   if (!currentPlant) return <NoPlant />
 
@@ -98,49 +82,12 @@ export default function BodyBatchesPage() {
     <>
       <PageHeader title={t('prod.batchesTitle')} subtitle={t('prod.batchesSubtitle')} icon={<SyncOutlined />} extra={newButton} />
 
-      <FadeIn delay={0.05} className="toolbar">
-        <Input.Search allowClear placeholder={t('prod.searchBatches')} style={{ maxWidth: 260 }}
-          onSearch={(v) => {
-            setSearch(v.trim() || undefined)
-            setPage(0)
-          }} />
-        <DatePicker.RangePicker format="DD-MM-YYYY" value={range} allowEmpty={[true, true]}
-          onChange={(v) => {
-            setRange(v)
-            setPage(0)
-          }} />
-        <Select allowClear placeholder={t('common.status')} aria-label={t('common.status')} value={status} style={{ minWidth: 160 }}
-          onChange={(v) => {
-            setStatus(v)
-            setPage(0)
-          }}
-          options={BODY_BATCH_STATUSES.map((s) => ({ value: s, label: t(`prod.status.${s}`) }))} />
-      </FadeIn>
+      <ListToolbar filters={filters} placeholder={t('prod.searchBatches')} searchWidth={260}>
+        <StatusSelect filters={filters} width={160} options={BODY_BATCH_STATUSES.map((s) => ({ value: s, label: t(`prod.status.${s}`) }))} />
+      </ListToolbar>
 
-      <FadeIn delay={0.1}>
-        <Card className="data-card" styles={{ body: { padding: 0 } }}>
-          <Table<BodyBatchSummary>
-            rowKey="id"
-            columns={columns}
-            dataSource={data?.content}
-            loading={isFetching}
-            rowClassName={(b) => `clickable-row${b.status === 'CANCELLED' ? ' row-cancelled' : ''}`}
-            onRow={(b) => ({ onClick: () => navigate(`${BASE}/${b.id}`) })}
-            locale={{ emptyText: isFetching ? ' ' : <EmptyState title={t('prod.emptyBatches')} action={newButton} /> }}
-            pagination={{
-              current: page + 1,
-              pageSize,
-              total: data?.totalElements,
-              showSizeChanger: true,
-              hideOnSinglePage: true,
-              onChange: (p, s) => {
-                setPage(s !== pageSize ? 0 : p - 1)
-                setPageSize(s)
-              },
-            }}
-          />
-        </Card>
-      </FadeIn>
+      <DocumentTable filters={filters} data={data} loading={isFetching} columns={columns} empty={t('prod.emptyBatches')}
+        newButton={newButton} onOpen={(b) => navigate(`${BASE}/${b.id}`)} />
     </>
   )
 }

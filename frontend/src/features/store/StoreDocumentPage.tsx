@@ -1,47 +1,28 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Alert, App, Button, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Spin } from 'antd'
-import {
-  ArrowLeftOutlined,
-  CheckCircleOutlined,
-  DeleteOutlined,
-  MinusCircleOutlined,
-  PlusOutlined,
-  SaveOutlined,
-  StopOutlined,
-} from '@ant-design/icons'
+import { useEffect, useMemo } from 'react'
+import { Alert, Button, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space } from 'antd'
+import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import LineCell from '../../components/LineCell'
 import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
 import { toUpper } from '../../api/validation'
 import {
-  ADJUSTMENT_REASONS,
-  type AdjustmentReason,
-  type StoreDocType,
-  type StoreDocument,
-  type StoreDocumentRequest,
+  ADJUSTMENT_REASONS, type AdjustmentReason, type StoreDocType, type StoreDocument, type StoreDocumentRequest,
 } from '../../api/types'
+import GrnLabNote from '../lab/GrnLabNote'
+import { DocumentPlaceholder, DocumentStatusAlerts, DraftEditorButtons, DraftEditorDialogs } from '../documents/DraftEditorParts'
+import { useDraftEditor } from '../documents/useDraftEditor'
 import {
-  useCancelDocument,
-  useDeleteDocument,
-  useGodowns,
-  usePostDocument,
-  useSaveDocument,
-  useStock,
-  useStoreDocument,
-  useStoreMachines,
-  useStoreMaterials,
-  useStoreSuppliers,
+  useCancelDocument, useDeleteDocument, useGodowns, usePostDocument, useSaveDocument, useStock, useStoreDocument,
+  useStoreMachines, useStoreMaterials, useStoreSuppliers,
 } from './api'
 import { DOC_TYPES } from './docTypes'
 import DocStatusTag from './DocStatusTag'
-import { dateTime, decimalsOf, money, qty, shortDate } from './format'
+import { decimalsOf, money, qty, shortDate } from './format'
 import NoPlant from './NoPlant'
-import GrnLabNote from '../lab/GrnLabNote'
 import DocumentLots from './DocumentLots'
 
 // ---- form values (dates are dayjs objects while editing; strings in the API) ----
@@ -124,14 +105,6 @@ function toRequest(v: FormValues, type: StoreDocType, plantId: number): StoreDoc
 }
 
 /** One cell of a line. On phones the label shows above the input; on PCs the header row has it. */
-function Cell({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={`line-cell ${className ?? ''}`}>
-      <span className="line-label">{label}</span>
-      {children}
-    </div>
-  )
-}
 
 /**
  * /store/grn/new, /store/grn/12 (same for issues and adjustments).
@@ -144,7 +117,6 @@ export default function StoreDocumentPage({ type }: { type: StoreDocType }) {
 
 function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number }) {
   const { t } = useTranslation()
-  const { message } = App.useApp()
   const navigate = useNavigate()
   const { can, currentPlant } = useAuth()
   const base = DOC_TYPES[type].path
@@ -161,13 +133,6 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
   const suppliers = useStoreSuppliers(type === 'GRN')
   const machines = useStoreMachines(plantId, type === 'ISSUE')
   const stock = useStock(type === 'GRN' ? undefined : plantId) // for "Available …" under issue quantities
-
-  const save = useSaveDocument()
-  const post = usePostDocument()
-  const cancel = useCancelDocument()
-  const remove = useDeleteDocument()
-  const [cancelOpen, setCancelOpen] = useState(false)
-  const [cancelForm] = Form.useForm<{ reason: string }>()
 
   const [form] = Form.useForm<FormValues>()
   const lines = Form.useWatch('lines', form) as LineValues[] | undefined
@@ -238,72 +203,18 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
 
   // ---- actions ----
 
-  const busy = save.isPending || post.isPending
-
-  /** Validates and saves as draft. Returns the saved document, or undefined if something was wrong. */
-  async function saveDraft(): Promise<StoreDocument | undefined> {
-    let values: FormValues
-    try {
-      values = await form.validateFields()
-    } catch {
-      return undefined // antd already shows the messages under the fields
-    }
-    try {
-      return await save.mutateAsync({ id: docId, body: toRequest(values, type, plantId!) })
-    } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
-      return undefined
-    }
-  }
-
-  const onSave = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    message.success(t('common.saved'))
-    if (isNew) navigate(`${base}/${saved.id}`, { replace: true })
-  }
-
-  const [confirmPost, setConfirmPost] = useState(false)
-  const onPostClick = async () => {
-    try {
-      await form.validateFields() // don't ask "post?" for a form that still has mistakes
-      setConfirmPost(true)
-    } catch {
-      /* messages are shown under the fields */
-    }
-  }
-  const onPostConfirmed = async () => {
-    const saved = await saveDraft() // posting always saves the latest edits first
-    if (!saved) return
-    try {
-      const done = await post.mutateAsync(saved.id)
-      message.success(t('store.postedOk', { no: done.docNo }))
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-    setConfirmPost(false)
-    if (isNew) navigate(`${base}/${saved.id}`, { replace: true }) // the draft exists now either way
-  }
-
-  const onDelete = async () => {
-    try {
-      await remove.mutateAsync(docId!)
-      message.success(t('store.deleted'))
-      navigate(base)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
-
-  const onCancelDoc = async ({ reason }: { reason: string }) => {
-    try {
-      await cancel.mutateAsync({ id: docId!, reason })
-      message.success(t('store.cancelOk', { no: doc?.docNo }))
-      setCancelOpen(false)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
+  const editor = useDraftEditor({
+    id: docId,
+    base: base,
+    form,
+    current: doc,
+    numberOf: (d) => d.docNo,
+    toBody: (v) => toRequest(v, type, plantId!),
+    save: useSaveDocument(),
+    post: usePostDocument(),
+    remove: useDeleteDocument(),
+    cancel: useCancelDocument(),
+  })
 
   // Ctrl+S / Cmd+S saves the draft, like a desktop program.
   useEffect(() => {
@@ -311,7 +222,7 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        void onSave()
+        void editor.onSave()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -321,14 +232,7 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
   // ---- render ----
 
   if (isNew && !currentPlant) return <NoPlant />
-  if (docQuery.isLoading) return <div className="center-block"><Spin size="large" /></div>
-  if (!isNew && !doc) {
-    return (
-      <div className="panel">
-        <EmptyState title={t('store.notFound')} action={<Link to={base}>{t('common.back')}</Link>} />
-      </div>
-    )
-  }
+  if (docQuery.isLoading || (!isNew && !doc)) return <DocumentPlaceholder loading={docQuery.isLoading} base={base} />
 
   const required = { required: true, message: t('common.required') }
   const decimalsRule = (decimals: number, unit?: string) => ({
@@ -347,20 +251,9 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
   )
 
   const actions = (
-    <Space wrap>
-      <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(base)}>{t('common.back')}</Button>
-      {editable && !isNew && (
-        <Popconfirm title={t('store.deleteTitle')} okText={t('common.delete')} cancelText={t('common.cancel')}
-          okButtonProps={{ danger: true }} onConfirm={onDelete}>
-          <Button danger icon={<DeleteOutlined />} loading={remove.isPending}>{t('store.deleteDraft')}</Button>
-        </Popconfirm>
-      )}
-      {editable && <Button icon={<SaveOutlined />} loading={save.isPending && !confirmPost} onClick={onSave}>{t('store.saveDraft')}</Button>}
-      {editable && <Button type="primary" icon={<CheckCircleOutlined />} disabled={busy} onClick={onPostClick}>{t('store.post')}</Button>}
-      {doc?.status === 'POSTED' && can('STORE_CANCEL') && !doc.origin && (
-        <Button danger icon={<StopOutlined />} onClick={() => setCancelOpen(true)}>{t('store.cancelDoc')}</Button>
-      )}
-    </Space>
+    // Back always goes to the list here, wherever the user came from
+    <DraftEditorButtons editor={{ ...editor, goBack: () => navigate(base) }} editable={editable} cancelText={t('store.cancelDoc')}
+      canCancel={doc?.status === 'POSTED' && can('STORE_CANCEL') && !doc.origin} />
   )
 
   const noGodowns = editable && godowns.data !== undefined && !godowns.data.some((g) => g.active)
@@ -374,14 +267,7 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
         {doc?.origin && (
           <Alert className="doc-alert" type="info" showIcon title={t('store.fromProductionInfo', { by: doc.issuedTo })} />
         )}
-        {doc?.status === 'POSTED' && (
-          <Alert className="doc-alert" type="success" showIcon
-            title={t('store.postedInfo', { by: doc.postedBy, at: dateTime(doc.postedAt) })} />
-        )}
-        {doc?.status === 'CANCELLED' && (
-          <Alert className="doc-alert" type="error" showIcon
-            title={t('store.cancelledInfo', { by: doc.cancelledBy, at: dateTime(doc.cancelledAt), reason: doc.cancelReason })} />
-        )}
+        <DocumentStatusAlerts doc={doc} />
         {type === 'GRN' && doc && <GrnLabNote documentId={doc.id} />}
         {editable && !noGodowns && <Alert className="doc-alert" type="info" showIcon title={t('store.draftInfo')} />}
         {noGodowns && (
@@ -511,28 +397,28 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
                       <div key={field.key} className="doc-line">
                         <span className="line-no">{index + 1}</span>
 
-                        <Cell label={t('store.material')} className="span-2">
+                        <LineCell label={t('store.material')} className="line-cell span-2">
                           <Form.Item name={[field.name, 'materialId']} rules={[required]}>
                             <Select showSearch={{ optionFilterProp: 'label' }} options={materialOptions}
                               loading={materials.isLoading} popupMatchSelectWidth={false} aria-label={t('store.material')} />
                           </Form.Item>
-                        </Cell>
+                        </LineCell>
 
-                        <Cell label={t('store.godown')} className="span-2">
+                        <LineCell label={t('store.godown')} className="line-cell span-2">
                           <Form.Item name={[field.name, 'locationId']} rules={[required]}>
                             <Select options={godownOptions} loading={godowns.isLoading} popupMatchSelectWidth={false}
                               aria-label={t('store.godown')} />
                           </Form.Item>
-                        </Cell>
+                        </LineCell>
 
                         {type === 'GRN' ? (
                           <>
-                            <Cell label={t('store.received')}>
+                            <LineCell label={t('store.received')} className="line-cell">
                               <Form.Item name={[field.name, 'receivedQty']} rules={[required, decimalsRule(decimals, unit)]}>
                                 <InputNumber<number> min={0} suffix={unit} style={{ width: '100%' }} aria-label={t('store.received')} />
                               </Form.Item>
-                            </Cell>
-                            <Cell label={t('store.rejected')}>
+                            </LineCell>
+                            <LineCell label={t('store.rejected')} className="line-cell">
                               <Form.Item
                                 name={[field.name, 'rejectedQty']}
                                 dependencies={[['lines', field.name, 'receivedQty']]}
@@ -546,15 +432,15 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
                               >
                                 <InputNumber<number> min={0} suffix={unit} style={{ width: '100%' }} aria-label={t('store.rejected')} />
                               </Form.Item>
-                            </Cell>
-                            <Cell label={t('store.accepted')}>
+                            </LineCell>
+                            <LineCell label={t('store.accepted')} className="line-cell">
                               <div className="line-static">
                                 {line?.receivedQty != null ? `${qty((line.receivedQty ?? 0) - (line.rejectedQty ?? 0), decimals)} ${unit ?? ''}` : '–'}
                               </div>
-                            </Cell>
+                            </LineCell>
                           </>
                         ) : (
-                          <Cell label={qtyLabel}>
+                          <LineCell label={qtyLabel} className="line-cell">
                             <Form.Item
                               name={[field.name, 'quantity']}
                               rules={[required, decimalsRule(decimals, unit), {
@@ -571,10 +457,10 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
                                 {t('store.available', { qty: `${qty(avail, decimals)} ${unit ?? ''}` })}
                               </div>
                             )}
-                          </Cell>
+                          </LineCell>
                         )}
 
-                        <Cell label={t('store.rate')}>
+                        <LineCell label={t('store.rate')} className="line-cell">
                           {type === 'ISSUE' || posted || reducing ? (
                             // Issues and reductions go out at the average rate - nothing to type.
                             <div className="line-static">{posted ? money(doc.lines[index]?.rate) : '–'}</div>
@@ -589,18 +475,18 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
                                 title={type === 'ADJUSTMENT' ? t('store.rateOptional') : undefined} />
                             </Form.Item>
                           )}
-                        </Cell>
+                        </LineCell>
 
-                        <Cell label={t('store.value')}>
+                        <LineCell label={t('store.value')} className="line-cell">
                           <div className="line-static">{value != null ? money(value) : '–'}</div>
-                        </Cell>
+                        </LineCell>
 
                         {type === 'GRN' && (
-                          <Cell label={t('store.moisture')}>
+                          <LineCell label={t('store.moisture')} className="line-cell">
                             <Form.Item name={[field.name, 'moisturePct']}>
                               <InputNumber<number> min={0} max={100} suffix="%" style={{ width: '100%' }} aria-label={t('store.moisture')} />
                             </Form.Item>
-                          </Cell>
+                          </LineCell>
                         )}
 
                         <div className="line-remove">
@@ -642,36 +528,8 @@ function DocumentEditor({ type, docId }: { type: StoreDocType; docId?: number })
 
       {doc?.status === 'POSTED' && <DocumentLots documentId={doc.id} type={type} />}
 
-      <Modal
-        open={confirmPost}
-        title={t('store.postTitle', { doc: t(`store.docName.${type}`) })}
-        okText={t('store.post')}
-        cancelText={t('common.cancel')}
-        confirmLoading={busy}
-        onOk={onPostConfirmed}
-        onCancel={() => setConfirmPost(false)}
-      >
-        {t('store.postHint')}
-      </Modal>
-
-      <Modal
-        open={cancelOpen}
-        title={t('store.cancelTitle', { no: doc?.docNo })}
-        okText={t('store.cancelDoc')}
-        okButtonProps={{ danger: true }}
-        cancelText={t('store.keep')}
-        confirmLoading={cancel.isPending}
-        onOk={() => cancelForm.submit()}
-        onCancel={() => setCancelOpen(false)}
-        destroyOnHidden
-      >
-        <p className="panel-hint" style={{ margin: '0 0 12px' }}>{t('store.cancelHint')}</p>
-        <Form form={cancelForm} layout="vertical" onFinish={onCancelDoc}>
-          <Form.Item name="reason" label={t('store.cancelReason')} rules={[{ required: true, whitespace: true, message: t('common.required') }]}>
-            <Input maxLength={255} autoFocus />
-          </Form.Item>
-        </Form>
-      </Modal>
+      <DraftEditorDialogs editor={editor} no={doc?.docNo} postTitle={t('store.postTitle', { doc: t(`store.docName.${type}`) })}
+        postHint={t('store.postHint')} cancelText={t('store.cancelDoc')} cancelHint={t('store.cancelHint')} />
     </>
   )
 }

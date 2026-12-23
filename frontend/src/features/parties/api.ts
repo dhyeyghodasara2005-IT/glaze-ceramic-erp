@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, getJson, saveRecord } from '../../api/client'
 import type { PageResponse, Party, PartyRequest, PartyType } from '../../api/types'
 
 // Matches PartyController.java: /api/parties?type=DEALER&search=...&stateCode=...&page=0&size=20
@@ -16,7 +16,7 @@ export interface PartySearch {
 export function useParties(params: PartySearch) {
   return useQuery({
     queryKey: ['parties', params],
-    queryFn: async () => (await api.get<PageResponse<Party>>('/parties', { params })).data,
+    queryFn: () => getJson<PageResponse<Party>>('/parties', params),
     placeholderData: keepPreviousData,
   })
 }
@@ -26,8 +26,7 @@ export const fetchParty = async (id: number) => (await api.get<Party>(`/parties/
 export function useSaveParty() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, body }: { id?: number; body: PartyRequest }) =>
-      id ? (await api.put<Party>(`/parties/${id}`, body)).data : (await api.post<Party>('/parties', body)).data,
+    mutationFn: (form: { id?: number; body: PartyRequest }) => saveRecord<Party>('/parties', form),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['parties'] }),
   })
 }

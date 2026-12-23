@@ -6,8 +6,8 @@ import dayjs from 'dayjs'
 import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import { METER_KINDS, type RoundLine } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import { fmt } from '../dashboard/charts'
@@ -45,6 +45,7 @@ function savedEntry(line: RoundLine): Entry {
 export default function ReadingsPage() {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can, currentPlant } = useAuth()
   const unit = useUnit()
   const mayEnter = can('METER_ENTRY')
@@ -104,7 +105,7 @@ export default function ReadingsPage() {
       })
       message.success(t('energy.savedN', { count: changed.length }))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -113,7 +114,7 @@ export default function ReadingsPage() {
       await remove.mutateAsync(id)
       message.success(t('energy.deleted'))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

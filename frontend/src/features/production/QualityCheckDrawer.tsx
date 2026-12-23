@@ -4,8 +4,8 @@ import { StopOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import type { LotCheck } from '../../api/types'
 import DocStatusTag from '../store/DocStatusTag'
 import { dateTime, qty, shortDate } from '../store/format'
@@ -21,6 +21,7 @@ export default function QualityCheckDrawer({ check, topGradeName, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const drawerSize = useDrawerSize(480)
   const { can } = useAuth()
   const cancel = useCancelLotCheck()
@@ -37,7 +38,7 @@ export default function QualityCheckDrawer({ check, topGradeName, onClose }: {
       message.success(t('store.cancelOk', { no: c.checkNo }))
       setCancelling(false)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

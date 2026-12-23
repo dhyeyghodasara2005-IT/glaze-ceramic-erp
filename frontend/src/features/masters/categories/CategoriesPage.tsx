@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
-import { App, Button, Card, Col, Drawer, Form, Input, InputNumber, Row, Space, Switch, Table, type TableColumnsType } from 'antd'
+import { App, Button, Card, Col, Form, Input, Row, Table, type TableColumnsType } from 'antd'
 import { EditOutlined, PlusOutlined, TagsOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
 import PageHeader from '../../../components/PageHeader'
 import StatusTag from '../../../components/StatusTag'
 import EmptyState from '../../../components/EmptyState'
 import { FadeIn } from '../../../components/motion'
-import { useDrawerSize } from '../../../components/useDrawerSize'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
+import NumberInput from '../../../components/NumberInput'
 import { useAuth } from '../../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
 import { blankToUndefined, patterns, toUpper } from '../../../api/validation'
 import type { ProductCategory, ProductCategoryRequest } from '../../../api/types'
 import { useMasterList, useSaveMaster } from '../masterApi'
@@ -19,7 +20,7 @@ const HSN_PATTERN = /^[0-9]{4,8}$/
 function CategoryFormDrawer({ open, category, onClose }: { open: boolean; category?: ProductCategory; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(480)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<ProductCategoryRequest>()
   const save = useSaveMaster<ProductCategory, ProductCategoryRequest>('categories')
 
@@ -36,28 +37,15 @@ function CategoryFormDrawer({ open, category, onClose }: { open: boolean; catego
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={category ? t('category.edit') : t('category.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={category ? t('category.edit') : t('category.new')} open={open} width={480} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Form.Item
           name="code"
@@ -78,15 +66,13 @@ function CategoryFormDrawer({ open, category, onClose }: { open: boolean; catego
           </Col>
           <Col xs={12}>
             <Form.Item name="gstRate" label={t('category.gst')} rules={[required]}>
-              <InputNumber min={0} max={100} precision={2} suffix="%" inputMode="decimal" style={{ width: '100%' }} />
+              <NumberInput max={100} precision={2} suffix="%" />
             </Form.Item>
           </Col>
         </Row>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }
 

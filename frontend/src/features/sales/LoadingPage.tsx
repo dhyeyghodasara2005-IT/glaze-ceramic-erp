@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, App, Button, Form, Input, InputNumber, Modal, Radio, Space, Spin } from 'antd'
 import {
-  ArrowLeftOutlined, CarOutlined, CheckCircleFilled, CheckOutlined, EditOutlined, PlusOutlined, PrinterOutlined, UndoOutlined,
-  WarningOutlined,
+  ArrowLeftOutlined, CarOutlined, CheckCircleFilled, CheckOutlined, EditOutlined, PlusOutlined, PrinterOutlined,
+  UndoOutlined, WarningOutlined,
 } from '@ant-design/icons'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
 import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
 import type { SalesOrder, SalesOrderLine, SalesPick, TruckRequest } from '../../api/types'
 import { qty } from '../store/format'
 import { useAddPick, useDispatchOrder, usePickOptions, useSalesOrder, useSetTruck, useTickPick } from './salesApi'
@@ -26,6 +27,7 @@ export default function LoadingPage() {
   const orderId = Number(id)
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const navigate = useNavigate()
   const { can } = useAuth()
   const orderQuery = useSalesOrder(orderId)
@@ -47,7 +49,7 @@ export default function LoadingPage() {
       await tick.mutateAsync({ id: order.id, pickId: pick.id, loadedBoxes })
       return true
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
       return false
     }
   }
@@ -58,7 +60,7 @@ export default function LoadingPage() {
       message.success(t('loading.dispatchedOk', { no: done.dispatchNo }))
       setConfirming(false)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -204,6 +206,7 @@ function PickCard({ pick: p, editable, busy, onLoaded, onChange, onUndo }: {
 function TruckForm({ order, editable }: { order: SalesOrder; editable: boolean }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<TruckRequest>()
   const save = useSetTruck()
   useEffect(() => {
@@ -229,7 +232,7 @@ function TruckForm({ order, editable }: { order: SalesOrder; editable: boolean }
       })
       message.success(t('common.saved'))
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -273,8 +276,7 @@ function ChangeModal({ pick, busy, onSave, onClose }: {
       {pick && (
         <>
           <p className="panel-hint">{t('loading.changeHint', { n: pick.plannedBoxes })}</p>
-          <InputNumber<number> min={0} precision={0} value={boxes} onChange={setBoxes} size="large" style={{ width: '100%' }}
-            inputMode="numeric" autoFocus suffix={t('loading.boxesWord')} />
+          <NumberInput whole value={boxes} onChange={setBoxes} size="large" autoFocus suffix={t('loading.boxesWord')} />
         </>
       )}
     </Modal>
@@ -284,7 +286,7 @@ function ChangeModal({ pick, busy, onSave, onClose }: {
 /** "Take from another pillar": the loader used boxes the plan didn't name. */
 function AddModal({ order, line, onClose }: { order: SalesOrder; line?: SalesOrderLine; onClose: () => void }) {
   const { t } = useTranslation()
-  const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const options = usePickOptions(line ? order.id : undefined, line?.id)
   const add = useAddPick()
   const [stockId, setStockId] = useState<number>()
@@ -304,7 +306,7 @@ function AddModal({ order, line, onClose }: { order: SalesOrder; line?: SalesOrd
       await add.mutateAsync({ id: order.id, lineId: line.id, stockId, boxes })
       onClose()
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

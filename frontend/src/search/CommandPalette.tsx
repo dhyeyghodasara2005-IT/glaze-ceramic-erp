@@ -4,9 +4,9 @@ import { Input, Modal, Spin, type InputRef } from 'antd'
 import { ClockCircleOutlined, EnterOutlined, PlusOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { api } from '../api/client'
-import { useAuth } from '../auth/AuthContext'
 import { useDebounced } from '../components/useDebounced'
+import { useAuth } from '../auth/AuthContext'
+import { getJson } from '../api/client'
 import { ALL_PAGES, canSee, pageForType } from '../layout/menu'
 import { loadRecent, pushRecent, type RecentItem } from './recent'
 
@@ -75,7 +75,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
 
   const { data: hits = [], isFetching } = useQuery({
     queryKey: ['search', debounced],
-    queryFn: async () => (await api.get<SearchHit[]>('/search', { params: { q: debounced, limit: 5 } })).data,
+    queryFn: () => getJson<SearchHit[]>('/search', { q: debounced, limit: 5 }),
     enabled: open && debounced.length > 0,
     staleTime: 10_000,
     placeholderData: keepPreviousData,

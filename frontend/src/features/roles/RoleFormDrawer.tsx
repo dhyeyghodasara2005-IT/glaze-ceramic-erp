@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 import { Alert, App, Button, Drawer, Form, Input, Space } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
+import { useAuth } from '../../auth/AuthContext'
 import type { Role, RoleRequest } from '../../api/types'
 import { blankToUndefined } from '../../api/validation'
-import { useDrawerSize } from '../../components/useDrawerSize'
-import { useAuth } from '../../auth/AuthContext'
 import { usePermissions, useSaveRole } from './api'
 import PermissionPicker from './PermissionPicker'
 
@@ -18,6 +18,7 @@ interface Props {
 export default function RoleFormDrawer({ open, role, onClose }: Props) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const { can } = useAuth()
   const drawerSize = useDrawerSize()
   const [form] = Form.useForm<RoleRequest>()
@@ -37,7 +38,7 @@ export default function RoleFormDrawer({ open, role, onClose }: Props) {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 

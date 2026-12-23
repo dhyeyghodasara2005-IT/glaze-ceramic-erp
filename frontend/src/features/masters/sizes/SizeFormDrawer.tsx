@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
-import { App, Button, Col, Drawer, Form, Input, InputNumber, Row, Space, Switch } from 'antd'
+import { App, Col, Form, Input, Row } from 'antd'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
+import NumberInput from '../../../components/NumberInput'
 import type { TileSize, TileSizeRequest } from '../../../api/types'
 import { blankToUndefined, patterns, toUpper } from '../../../api/validation'
-import { useDrawerSize } from '../../../components/useDrawerSize'
 import { useSaveSize } from './api'
 
 interface Props {
@@ -23,7 +24,7 @@ function previewSqm(l?: number, w?: number, pcs?: number): string | null {
 export default function SizeFormDrawer({ open, size, onClose }: Props) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<TileSizeRequest>()
   const save = useSaveSize()
   const isNew = !size
@@ -54,48 +55,35 @@ export default function SizeFormDrawer({ open, size, onClose }: Props) {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={isNew ? t('size.new') : t('size.edit')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={isNew ? t('size.new') : t('size.edit')} open={open} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish} onValuesChange={onValuesChange}>
         <Row gutter={16}>
           <Col xs={12}>
             <Form.Item name="lengthMm" label={t('size.length')} rules={[required]}>
-              <InputNumber min={1} max={5000} precision={0} inputMode="numeric" style={{ width: '100%' }} suffix="mm" />
+              <NumberInput whole min={1} max={5000} suffix="mm" />
             </Form.Item>
           </Col>
           <Col xs={12}>
             <Form.Item name="widthMm" label={t('size.width')} rules={[required]}>
-              <InputNumber min={1} max={5000} precision={0} inputMode="numeric" style={{ width: '100%' }} suffix="mm" />
+              <NumberInput whole min={1} max={5000} suffix="mm" />
             </Form.Item>
           </Col>
           <Col xs={12}>
             <Form.Item name="thicknessMm" label={t('size.thickness')} rules={[required]}>
-              <InputNumber min={0.1} max={99.9} step={0.5} precision={1} inputMode="decimal" style={{ width: '100%' }} suffix="mm" />
+              <NumberInput min={0.1} max={99.9} step={0.5} precision={1} suffix="mm" />
             </Form.Item>
           </Col>
           <Col xs={12}>
             <Form.Item name="pcsPerBox" label={t('size.pcsPerBox')} rules={[required]}>
-              <InputNumber min={1} max={100} precision={0} inputMode="numeric" style={{ width: '100%' }} />
+              <NumberInput whole min={1} max={100} />
             </Form.Item>
           </Col>
         </Row>
@@ -136,20 +124,18 @@ export default function SizeFormDrawer({ open, size, onClose }: Props) {
           </Col>
           <Col xs={12}>
             <Form.Item name="boxWeightKg" label={t('size.boxWeight')}>
-              <InputNumber min={0} max={9999.99} precision={2} inputMode="decimal" style={{ width: '100%' }} suffix="kg" />
+              <NumberInput max={9999.99} precision={2} suffix="kg" />
             </Form.Item>
           </Col>
           <Col xs={12}>
             <Form.Item name="boxesPerPallet" label={t('size.boxesPerPallet')}>
-              <InputNumber min={1} max={1000} precision={0} inputMode="numeric" style={{ width: '100%' }} />
+              <NumberInput whole min={1} max={1000} />
             </Form.Item>
           </Col>
         </Row>
 
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

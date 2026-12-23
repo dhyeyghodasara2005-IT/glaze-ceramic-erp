@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { App, DatePicker, Form, Input, Modal, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
 import type { Breakdown } from '../../api/types'
 import { DATE_TIME, toLocalDateTime } from '../production/time'
 import { useMaintenanceMachines, useReportBreakdown } from './maintenanceApi'
@@ -28,6 +28,7 @@ export default function ReportBreakdownModal({ open, plantId, breakdown, machine
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const machines = useMaintenanceMachines(open ? plantId : undefined)
   const save = useReportBreakdown()
@@ -67,7 +68,7 @@ export default function ReportBreakdownModal({ open, plantId, breakdown, machine
       onSaved?.(saved)
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 

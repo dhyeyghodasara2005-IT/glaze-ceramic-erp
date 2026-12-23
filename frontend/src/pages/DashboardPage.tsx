@@ -2,17 +2,18 @@ import { useState, type ReactNode } from 'react'
 import { Segmented } from 'antd'
 import {
   AlertOutlined, ApartmentOutlined, ArrowDownOutlined, ArrowRightOutlined, ArrowUpOutlined, BankOutlined,
-  CheckCircleOutlined, ExclamationCircleOutlined, RocketOutlined, SafetyCertificateOutlined, ShopOutlined, TeamOutlined,
-  WarningOutlined,
+  CheckCircleOutlined, ExclamationCircleOutlined, RocketOutlined, SafetyCertificateOutlined, ShopOutlined,
+  TeamOutlined, WarningOutlined,
 } from '@ant-design/icons'
 import { Link, Navigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import dayjs from 'dayjs'
-import { useAuth } from '../auth/AuthContext'
-import type { DashboardResponse, GradeShare, Permission } from '../api/types'
 import CountUp from '../components/CountUp'
 import { EASE, FadeIn, Stagger, StaggerItem } from '../components/motion'
+import { rangeOf } from '../components/reportPeriod'
+import { useAuth } from '../auth/AuthContext'
+import type { DashboardResponse, GradeShare, Permission } from '../api/types'
 import { useDashboard } from '../features/dashboard/dashboardApi'
 import { BarList, ChartCard, Meter, ShareBar, TrendChart, fmt, type Series } from '../features/dashboard/charts'
 import { homePath } from '../layout/menu'
@@ -42,15 +43,6 @@ function HeroMosaic() {
 
 /** The periods the numbers can cover; "today" is in the plant's own day. */
 type Period = 'today' | 'week' | 'month30' | 'thisMonth'
-
-function rangeOf(period: Period) {
-  const today = dayjs()
-  const from = period === 'today' ? today
-    : period === 'week' ? today.subtract(6, 'day')
-      : period === 'month30' ? today.subtract(29, 'day')
-        : today.startOf('month')
-  return { from: from.format('YYYY-MM-DD'), to: today.format('YYYY-MM-DD'), days: today.diff(from, 'day') + 1 }
-}
 
 /** Grades best first take the terracotta ramp darkest first (an ordered scale, checked with the validator). */
 const GRADE_COLORS = ['var(--viz-grade-1)', 'var(--viz-grade-2)', 'var(--viz-grade-3)', 'var(--viz-grade-4)']

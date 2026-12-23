@@ -1,12 +1,11 @@
 import { useCallback, useState } from 'react'
-import { Button, Card, DatePicker, Input, Segmented, Table, type TableColumnsType } from 'antd'
+import { Button, type TableColumnsType } from 'antd'
 import { AuditOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
-import type { Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
-import { FadeIn } from '../../components/motion'
 import { useOpenFromUrl } from '../../components/useOpenFromUrl'
+import { DocumentTable, ListToolbar, StatusSegments } from '../../components/DocumentList'
+import { useListFilters } from '../../components/useListFilters'
 import { useAuth } from '../../auth/AuthContext'
 import type { DocStatus, LotCheck } from '../../api/types'
 import NoPlant from '../store/NoPlant'
@@ -17,27 +16,16 @@ import QualityCheckDrawer from './QualityCheckDrawer'
 import QualityCheckModal from './QualityCheckModal'
 import VerdictTag from './VerdictTag'
 
-type StatusFilter = 'POSTED' | 'CANCELLED' | 'ALL'
-
 /** Every quality check of the current plant. A row opens the check in a drawer. */
 export default function QualityChecksPage() {
   const { t } = useTranslation()
   const { can, currentPlant } = useAuth()
-  const [search, setSearch] = useState<string>()
-  const [status, setStatus] = useState<StatusFilter>('ALL')
-  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState(20)
+  const filters = useListFilters<'POSTED' | 'CANCELLED'>()
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<LotCheck>()
   const { data, isFetching } = useLotChecks(currentPlant ? {
     plantId: currentPlant.id,
-    status: status === 'ALL' ? undefined : status,
-    from: range?.[0]?.format('YYYY-MM-DD'),
-    to: range?.[1]?.format('YYYY-MM-DD'),
-    search,
-    page,
-    size: pageSize,
+    ...filters.query,
   } : null)
   // only for the top grade's name (Premium) in the drawer
   const finishing = useFinishingOverview(currentPlant?.id)
@@ -91,54 +79,11 @@ export default function QualityChecksPage() {
   return (
     <>
       <PageHeader title={t('finishing.checksTitle')} subtitle={t('finishing.checksSubtitle')} icon={<AuditOutlined />} extra={newButton} />
-      <FadeIn delay={0.05} className="toolbar">
-        <Input.Search allowClear placeholder={t('finishing.searchChecks')} style={{ maxWidth: 280 }}
-          onSearch={(v) => {
-            setSearch(v.trim() || undefined)
-            setPage(0)
-          }} />
-        <DatePicker.RangePicker format="DD-MM-YYYY" value={range} allowEmpty={[true, true]}
-          onChange={(v) => {
-            setRange(v)
-            setPage(0)
-          }} />
-        <Segmented<StatusFilter>
-          value={status}
-          onChange={(v) => {
-            setStatus(v)
-            setPage(0)
-          }}
-          options={[
-            { value: 'ALL', label: t('common.all') },
-            { value: 'POSTED', label: t('store.status.POSTED') },
-            { value: 'CANCELLED', label: t('store.status.CANCELLED') },
-          ]}
-        />
-      </FadeIn>
-      <FadeIn delay={0.1}>
-        <Card className="data-card" styles={{ body: { padding: 0 } }}>
-          <Table<LotCheck>
-            rowKey="id"
-            columns={columns}
-            dataSource={data?.content}
-            loading={isFetching}
-            rowClassName={(c) => `clickable-row${c.status === 'CANCELLED' ? ' row-cancelled' : ''}`}
-            onRow={(c) => ({ onClick: () => setOpen(c) })}
-            locale={{ emptyText: isFetching ? ' ' : <EmptyState title={t('finishing.checksEmpty')} action={newButton} /> }}
-            pagination={{
-              current: page + 1,
-              pageSize,
-              total: data?.totalElements,
-              showSizeChanger: true,
-              hideOnSinglePage: true,
-              onChange: (p, s) => {
-                setPage(s !== pageSize ? 0 : p - 1)
-                setPageSize(s)
-              },
-            }}
-          />
-        </Card>
-      </FadeIn>
+      <ListToolbar filters={filters} placeholder={t('finishing.searchChecks')}>
+        <StatusSegments filters={filters} options={(['POSTED', 'CANCELLED'] as const).map((s) => ({ value: s, label: t(`store.status.${s}`) }))} />
+      </ListToolbar>
+      <DocumentTable filters={filters} data={data} loading={isFetching} columns={columns} empty={t('finishing.checksEmpty')}
+        newButton={newButton} onOpen={(c) => setOpen(c)} />
       <QualityCheckModal open={creating} plantId={currentPlant.id} onClose={() => setCreating(false)} onSaved={setOpen} />
       <QualityCheckDrawer check={open} topGradeName={finishing.data?.topGradeName} onClose={() => setOpen(undefined)} />
     </>

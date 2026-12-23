@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react'
-import { Alert, App, Col, DatePicker, Form, Input, InputNumber, Modal, Radio, Row, Select } from 'antd'
+import { Alert, App, Col, DatePicker, Form, Input, Modal, Radio, Row, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
 import { CHECK_VERDICTS, type LotCheck, type LotCheckRequest } from '../../api/types'
 import { useCurrentShift, useProdShifts } from './api'
 import { useCreateLotCheck, useFinishingOverview } from './finishApi'
@@ -24,6 +25,7 @@ export default function QualityCheckModal({ open, plantId, lotId, onClose, onSav
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const create = useCreateLotCheck()
   const shifts = useProdShifts()
@@ -63,15 +65,14 @@ export default function QualityCheckModal({ open, plantId, lotId, onClose, onSav
       onSaved?.(saved)
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
   const mm = (name: keyof Values, label: string, opts: { min?: number; max?: number } = {}) => (
     <Form.Item name={name} label={label}>
-      <InputNumber<number> min={opts.min ?? -99} max={opts.max ?? 99} step={0.1} precision={2} suffix="mm"
-        style={{ width: '100%' }} inputMode="decimal" />
+      <NumberInput min={opts.min ?? -99} max={opts.max ?? 99} step={0.1} precision={2} suffix="mm" />
     </Form.Item>
   )
 
@@ -107,7 +108,7 @@ export default function QualityCheckModal({ open, plantId, lotId, onClose, onSav
           </Col>
           <Col xs={12} sm={8}>
             <Form.Item name="samples" label={t('finishing.samples')} rules={[required]}>
-              <InputNumber<number> min={1} max={10000} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole min={1} max={10000} />
             </Form.Item>
           </Col>
         </Row>
@@ -136,7 +137,7 @@ export default function QualityCheckModal({ open, plantId, lotId, onClose, onSav
           <Col xs={24} sm={10}>
             <Form.Item name="expectedTopPct" label={t('finishing.expectedTop', { grade: top })}
               tooltip={t('finishing.expectedTopHint', { grade: top })}>
-              <InputNumber<number> min={0} max={100} precision={1} suffix="%" style={{ width: '100%' }} inputMode="decimal" />
+              <NumberInput max={100} precision={1} suffix="%" />
             </Form.Item>
           </Col>
           <Col xs={24}>

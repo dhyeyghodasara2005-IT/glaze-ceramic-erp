@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
-import type { AttendanceRequest, AttendanceSheet, ContractorRef, Department, LabourMonth, Worker, WorkerRequest } from '../../api/types'
+import { api, getJson } from '../../api/client'
+import type {
+  AttendanceRequest, AttendanceSheet, ContractorRef, Department, LabourMonth, Worker, WorkerRequest,
+} from '../../api/types'
 
 // Step 9a: /api/labour - workers, the day's attendance, the month per contractor
 
@@ -15,7 +17,7 @@ export interface WorkerSearch {
 export function useWorkers(params: WorkerSearch | null) {
   return useQuery({
     queryKey: ['workers', params],
-    queryFn: async () => (await api.get<Worker[]>('/labour/workers', { params })).data,
+    queryFn: () => getJson<Worker[]>('/labour/workers', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -26,7 +28,7 @@ export const fetchWorker = async (id: number) => (await api.get<Worker>(`/labour
 export function useContractors(enabled = true) {
   return useQuery({
     queryKey: ['labour-contractors'],
-    queryFn: async () => (await api.get<ContractorRef[]>('/labour/contractors')).data,
+    queryFn: () => getJson<ContractorRef[]>('/labour/contractors'),
     enabled,
   })
 }
@@ -46,7 +48,7 @@ export function useSaveWorker() {
 export function useAttendance(params: { plantId: number; date?: string; department?: Department } | null) {
   return useQuery({
     queryKey: ['attendance', params],
-    queryFn: async () => (await api.get<AttendanceSheet>('/labour/attendance', { params })).data,
+    queryFn: () => getJson<AttendanceSheet>('/labour/attendance', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -66,7 +68,7 @@ export function useSaveAttendance() {
 export function useLabourMonth(params: { plantId: number; month: string } | null) {
   return useQuery({
     queryKey: ['labour-month', params],
-    queryFn: async () => (await api.get<LabourMonth>('/labour/month', { params })).data,
+    queryFn: () => getJson<LabourMonth>('/labour/month', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })

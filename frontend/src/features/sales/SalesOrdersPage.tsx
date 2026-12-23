@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
-import { Button, Card, DatePicker, Input, Segmented, Table, Tag, type TableColumnsType } from 'antd'
+import { useState } from 'react'
+import { Button, Segmented, Tag, type TableColumnsType } from 'antd'
 import { FileDoneOutlined, PlusOutlined } from '@ant-design/icons'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import type { Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
-import { FadeIn } from '../../components/motion'
+import { DocumentTable, ListToolbar, StatusSegments } from '../../components/DocumentList'
+import { useListFilters } from '../../components/useListFilters'
+import { useOpenEditorFromUrl } from '../../components/useOpenEditorFromUrl'
 import { useAuth } from '../../auth/AuthContext'
 import { SALES_ORDER_STATUSES, type SalesOrderStatus, type SalesOrderSummary, type SalesOrderType } from '../../api/types'
 import NoPlant from '../store/NoPlant'
@@ -15,46 +15,28 @@ import { useSalesOrders } from './salesApi'
 import { OrderTypeTag, SalesStatusTag } from './SalesStatusTag'
 
 const BASE = '/sales/orders'
-type StatusFilter = SalesOrderStatus | 'ALL'
 type TypeFilter = SalesOrderType | 'ALL'
 
 /** The loading slips of the current plant, newest first. */
 export default function SalesOrdersPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [params] = useSearchParams()
   const { can, currentPlant } = useAuth()
-  const [search, setSearch] = useState<string>()
-  const [status, setStatus] = useState<StatusFilter>('ALL')
+  const filters = useListFilters<SalesOrderStatus>()
   const [type, setType] = useState<TypeFilter>('ALL')
-  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState(20)
   const { data, isFetching } = useSalesOrders(currentPlant ? {
     plantId: currentPlant.id,
-    status: status === 'ALL' ? undefined : status,
     type: type === 'ALL' ? undefined : type,
-    from: range?.[0]?.format('YYYY-MM-DD'),
-    to: range?.[1]?.format('YYYY-MM-DD'),
-    search,
-    page,
-    size: pageSize,
+    ...filters.query,
   } : null)
 
-  // ?open=12 (search palette) and ?new=1 go straight to the editor
-  useEffect(() => {
-    const open = params.get('open')
-    if (open) navigate(`${BASE}/${open}`, { replace: true })
-    else if (params.get('new') === '1') navigate(`${BASE}/new`, { replace: true })
-  }, [params, navigate])
+  useOpenEditorFromUrl(BASE)
 
   if (!currentPlant) return <NoPlant />
 
   const newButton = can('SALES_ENTRY') && (
     <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`${BASE}/new`)}>{t('sales.new')}</Button>
   )
-  const resetPage = () => setPage(0)
-
   const columns: TableColumnsType<SalesOrderSummary> = [
     {
       title: t('sales.slipNo'),
@@ -105,59 +87,17 @@ export default function SalesOrdersPage() {
   return (
     <>
       <PageHeader title={t('sales.title')} subtitle={t('sales.subtitle')} icon={<FileDoneOutlined />} extra={newButton} />
-      <FadeIn delay={0.05} className="toolbar">
-        <Input.Search allowClear placeholder={t('sales.search')} style={{ maxWidth: 280 }}
-          onSearch={(v) => {
-            setSearch(v.trim() || undefined)
-            resetPage()
-          }} />
-        <DatePicker.RangePicker format="DD-MM-YYYY" value={range} allowEmpty={[true, true]}
-          onChange={(v) => {
-            setRange(v)
-            resetPage()
-          }} />
+      <ListToolbar filters={filters} placeholder={t('sales.search')}>
         <Segmented<TypeFilter>
           value={type}
-          onChange={(v) => {
-            setType(v)
-            resetPage()
-          }}
+          onChange={filters.fromFirstPage(setType)}
           options={[{ value: 'ALL', label: t('common.all') }, { value: 'SALE', label: t('sales.type.SALE') },
             { value: 'JOBWORK', label: t('sales.type.JOBWORK') }]}
         />
-        <Segmented<StatusFilter>
-          value={status}
-          onChange={(v) => {
-            setStatus(v)
-            resetPage()
-          }}
-          options={[{ value: 'ALL', label: t('common.all') }, ...SALES_ORDER_STATUSES.map((s) => ({ value: s, label: t(`sales.status.${s}`) }))]}
-        />
-      </FadeIn>
-      <FadeIn delay={0.1}>
-        <Card className="data-card" styles={{ body: { padding: 0 } }}>
-          <Table<SalesOrderSummary>
-            rowKey="id"
-            columns={columns}
-            dataSource={data?.content}
-            loading={isFetching}
-            rowClassName={(o) => `clickable-row${o.status === 'CANCELLED' ? ' row-cancelled' : ''}`}
-            onRow={(o) => ({ onClick: () => navigate(`${BASE}/${o.id}`) })}
-            locale={{ emptyText: isFetching ? ' ' : <EmptyState title={t('sales.empty')} action={newButton} /> }}
-            pagination={{
-              current: page + 1,
-              pageSize,
-              total: data?.totalElements,
-              showSizeChanger: true,
-              hideOnSinglePage: true,
-              onChange: (p, s) => {
-                setPage(s !== pageSize ? 0 : p - 1)
-                setPageSize(s)
-              },
-            }}
-          />
-        </Card>
-      </FadeIn>
+        <StatusSegments filters={filters} options={SALES_ORDER_STATUSES.map((s) => ({ value: s, label: t(`sales.status.${s}`) }))} />
+      </ListToolbar>
+      <DocumentTable filters={filters} data={data} loading={isFetching} columns={columns} empty={t('sales.empty')}
+        newButton={newButton} onOpen={(o) => navigate(`${BASE}/${o.id}`)} />
     </>
   )
 }

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Alert, App, AutoComplete, Col, DatePicker, Form, Input, InputNumber, Modal, Row } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
+import { useErrorToast } from '../../../components/useErrorToast'
 import type { Machine } from '../../../api/types'
 import { patterns, toUpper } from '../../../api/validation'
 import { useReplaceMachine } from '../masterApi'
@@ -30,6 +30,7 @@ export default function MachineReplaceModal({ open, machine, onClose, onDone }: 
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<FormValues>()
   const replace = useReplaceMachine()
   const code = Form.useWatch('code', form) as string | undefined
@@ -64,7 +65,7 @@ export default function MachineReplaceModal({ open, machine, onClose, onDone }: 
       onClose()
       onDone()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 

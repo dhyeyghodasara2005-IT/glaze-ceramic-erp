@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, getJson } from '../../api/client'
 import type { EnergyUse, Meter, MeterRequest, RoundRequest, RoundResponse } from '../../api/types'
 
 // Step 8c: /api/energy - meters, reading rounds and what was used
@@ -7,7 +7,7 @@ import type { EnergyUse, Meter, MeterRequest, RoundRequest, RoundResponse } from
 export function useMeters(plantId?: number, includeInactive = false) {
   return useQuery({
     queryKey: ['meters', plantId, includeInactive],
-    queryFn: async () => (await api.get<Meter[]>('/energy/meters', { params: { plantId, includeInactive } })).data,
+    queryFn: () => getJson<Meter[]>('/energy/meters', { plantId, includeInactive }),
     enabled: plantId !== undefined,
   })
 }
@@ -27,7 +27,7 @@ export function useSaveMeter() {
 export function useRound(params: { plantId: number; date?: string; shiftId?: number } | null) {
   return useQuery({
     queryKey: ['meter-round', params],
-    queryFn: async () => (await api.get<RoundResponse>('/energy/round', { params })).data,
+    queryFn: () => getJson<RoundResponse>('/energy/round', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -54,7 +54,7 @@ export const useDeleteReading = () =>
 export function useEnergyUse(params: { plantId: number; from: string; to: string } | null) {
   return useQuery({
     queryKey: ['energy-use', params],
-    queryFn: async () => (await api.get<EnergyUse>('/energy/use', { params })).data,
+    queryFn: () => getJson<EnergyUse>('/energy/use', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })

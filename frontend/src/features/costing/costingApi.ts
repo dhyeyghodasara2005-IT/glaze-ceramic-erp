@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
-import type { CostRate, CostRateRequest, CostSheet, CostTrend, DesignCosts, MonthlyCostRequest, MonthlyCostRow } from '../../api/types'
+import { api, getJson } from '../../api/client'
+import type {
+  CostRate, CostRateRequest, CostSheet, CostTrend, DesignCosts, MonthlyCostRequest, MonthlyCostRow,
+} from '../../api/types'
 
 // Step 9b: /api/costing - the month's cost per m², fuel rates and monthly costs
 
@@ -8,7 +10,7 @@ import type { CostRate, CostRateRequest, CostSheet, CostTrend, DesignCosts, Mont
 export function useCostSheet(params: { plantId: number; month: string } | null) {
   return useQuery({
     queryKey: ['cost-sheet', params],
-    queryFn: async () => (await api.get<CostSheet>('/costing/sheet', { params })).data,
+    queryFn: () => getJson<CostSheet>('/costing/sheet', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -18,7 +20,7 @@ export function useCostSheet(params: { plantId: number; month: string } | null) 
 export function useDesignCosts(params: { plantId: number; month: string } | null) {
   return useQuery({
     queryKey: ['design-costs', params],
-    queryFn: async () => (await api.get<DesignCosts>('/costing/designs', { params })).data,
+    queryFn: () => getJson<DesignCosts>('/costing/designs', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -27,7 +29,7 @@ export function useDesignCosts(params: { plantId: number; month: string } | null
 export function useCostTrend(plantId?: number) {
   return useQuery({
     queryKey: ['cost-trend', plantId],
-    queryFn: async () => (await api.get<CostTrend[]>('/costing/trend', { params: { plantId, months: 6 } })).data,
+    queryFn: () => getJson<CostTrend[]>('/costing/trend', { plantId, months: 6 }),
     enabled: plantId !== undefined,
   })
 }
@@ -35,7 +37,7 @@ export function useCostTrend(plantId?: number) {
 export function useCostRates(plantId?: number) {
   return useQuery({
     queryKey: ['cost-rates', plantId],
-    queryFn: async () => (await api.get<CostRate[]>('/costing/rates', { params: { plantId } })).data,
+    queryFn: () => getJson<CostRate[]>('/costing/rates', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -69,7 +71,7 @@ export function useDeleteCostRate() {
 export function useMonthlyCosts(params: { plantId: number; month: string } | null) {
   return useQuery({
     queryKey: ['monthly-costs', params],
-    queryFn: async () => (await api.get<MonthlyCostRow[]>('/costing/monthly', { params })).data,
+    queryFn: () => getJson<MonthlyCostRow[]>('/costing/monthly', params),
     enabled: params !== null,
   })
 }

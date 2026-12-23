@@ -1,49 +1,32 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Alert, App, Button, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Spin, Tag } from 'antd'
+import { useEffect, useMemo, useState } from 'react'
+import { Alert, App, Button, Col, DatePicker, Form, Input, Row, Select, Space, Tag } from 'antd'
 import {
-  ArrowLeftOutlined,
-  CheckCircleOutlined,
-  DeleteOutlined,
-  ExperimentOutlined,
-  MinusCircleOutlined,
-  PlusOutlined,
-  SaveOutlined,
-  StopOutlined,
-  SyncOutlined,
-  ThunderboltOutlined,
+  CheckCircleOutlined, ExperimentOutlined, MinusCircleOutlined, PlusOutlined, SyncOutlined, ThunderboltOutlined,
 } from '@ant-design/icons'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import TrucksUsed from './TrucksUsed'
 import dayjs, { type Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import LineCell from '../../components/LineCell'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
 import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
 import type { BodyBatch, BodyBatchRequest, BodyBatchSummary, ChargeWeights } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import { dateTime, decimalsOf, qty, shortDate } from '../store/format'
+import { DocumentPlaceholder, DraftEditorButtons, DraftEditorDialogs } from '../documents/DraftEditorParts'
+import { useDraftEditor } from '../documents/useDraftEditor'
+import TrucksUsed from './TrucksUsed'
 import {
-  useBodyBatch,
-  useBodyOverview,
-  useCancelBatch,
-  useChargeBatch,
-  useChargeWeights,
-  useCurrentShift,
-  useDeleteBatch,
-  useProdGodowns,
-  useProdMachines,
-  useProdMaterials,
-  useProdRecipes,
-  useProdShifts,
-  useProdStock,
-  useSaveBatch,
+  useBodyBatch, useBodyOverview, useCancelBatch, useChargeBatch, useChargeWeights, useDeleteBatch, useProdGodowns,
+  useProdMachines, useProdMaterials, useProdRecipes, useProdStock, useSaveBatch,
 } from './api'
 import BatchStatusTag from './BatchStatusTag'
 import DischargeModal from './DischargeModal'
-import ReasonModal from './ReasonModal'
 import { DATE_TIME, dayClock, duration, toLocalDateTime } from './time'
+import ShiftFields from './ShiftFields'
+import { useStartInCurrentShift } from './useStartInCurrentShift'
 
 const BASE = '/production/body-batches'
 
@@ -98,15 +81,6 @@ const toSummary = (b: BodyBatch): BodyBatchSummary => ({
   slipViscosity: b.slipViscosity, slipResidue: b.slipResidue,
 })
 
-function Cell({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={`line-cell ${className ?? ''}`}>
-      <span className="line-label">{label}</span>
-      {children}
-    </div>
-  )
-}
-
 /** /production/body-batches/new and /production/body-batches/12 - a fresh editor per batch. */
 export default function BodyBatchPage() {
   const { id } = useParams()
@@ -116,12 +90,9 @@ export default function BodyBatchPage() {
 function BatchEditor({ batchId }: { batchId?: number }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const { showError } = useErrorToast()
   const { can, currentPlant } = useAuth()
   const isNew = batchId === undefined
-  // Back to where the user came from (the home screen or the list); straight to the list if opened directly.
-  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate(BASE))
 
   const batchQuery = useBodyBatch(batchId)
   const batch = batchQuery.data
@@ -129,8 +100,6 @@ function BatchEditor({ batchId }: { batchId?: number }) {
   const canEntry = can('BODY_PREP_ENTRY')
   const editable = canEntry && (isNew || batch?.status === 'DRAFT')
 
-  const current = useCurrentShift()
-  const shifts = useProdShifts()
   const recipes = useProdRecipes()
   const machines = useProdMachines(plantId)
   const materials = useProdMaterials()
@@ -138,16 +107,10 @@ function BatchEditor({ batchId }: { batchId?: number }) {
   const stock = useProdStock(plantId)
   const overview = useBodyOverview(plantId)
 
-  const save = useSaveBatch()
-  const charge = useChargeBatch()
-  const cancel = useCancelBatch()
-  const remove = useDeleteBatch()
   const weights = useChargeWeights()
   // what the last "fill from recipe" worked out, to explain each weight until it is changed by hand
   const [filled, setFilled] = useState<ChargeWeights>()
-  const [confirmCharge, setConfirmCharge] = useState(false)
   const [discharging, setDischarging] = useState(false)
-  const [cancelling, setCancelling] = useState(false)
 
   const [form] = Form.useForm<FormValues>()
   const lines = Form.useWatch('lines', form) as LineValues[] | undefined
@@ -157,12 +120,7 @@ function BatchEditor({ batchId }: { batchId?: number }) {
     if (batch) form.setFieldsValue(toForm(batch))
   }, [batch, form])
 
-  // A new charge starts in the shift running now (night shift after midnight -> yesterday's date).
-  useEffect(() => {
-    if (!isNew || !current.data) return
-    if (!form.isFieldTouched('prodDate')) form.setFieldValue('prodDate', dayjs(current.data.prodDate))
-    if (!form.isFieldTouched('shiftId') && current.data.shiftId) form.setFieldValue('shiftId', current.data.shiftId)
-  }, [isNew, current.data, form])
+  useStartInCurrentShift(form, isNew)
 
   const firstGodown = godowns.data?.[0]?.id
   useEffect(() => {
@@ -182,12 +140,6 @@ function BatchEditor({ batchId }: { batchId?: number }) {
     if (batch && !opts.some((o) => o.value === batch.ballMillId)) opts.push({ value: batch.ballMillId, label: `${batch.ballMillCode} · ${batch.ballMillName}` })
     return opts
   }, [machines.data, busy, batch, t])
-
-  const shiftOptions = useMemo(() => {
-    const opts = (shifts.data ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))
-    if (batch && !opts.some((o) => o.value === batch.shiftId)) opts.push({ value: batch.shiftId, label: `${batch.shiftCode} · ${batch.shiftName}` })
-    return opts
-  }, [shifts.data, batch])
 
   const recipeOptions = useMemo(() => {
     const opts = (recipes.data ?? []).map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` }))
@@ -241,7 +193,7 @@ function BatchEditor({ batchId }: { batchId?: number }) {
       setFilled(result)
       form.setFieldValue('lines', result.lines.map((l) => ({ materialId: l.materialId, locationId: l.locationId, quantity: l.wetQuantity })))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -254,77 +206,24 @@ function BatchEditor({ batchId }: { batchId?: number }) {
 
   // ---- actions ----
 
-  async function saveDraft(): Promise<BodyBatch | undefined> {
-    let values: FormValues
-    try {
-      values = await form.validateFields()
-    } catch {
-      return undefined
-    }
-    try {
-      return await save.mutateAsync({ id: batchId, body: toRequest(values, plantId!) })
-    } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
-      return undefined
-    }
-  }
-
-  const onSave = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    message.success(t('common.saved'))
-    if (isNew) navigate(`${BASE}/${saved.id}`, { replace: true })
-  }
-
-  const onChargeClick = async () => {
-    try {
-      await form.validateFields()
-      setConfirmCharge(true)
-    } catch {
-      /* messages are under the fields */
-    }
-  }
-
-  const onChargeConfirmed = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    try {
-      const done = await charge.mutateAsync(saved.id)
-      message.success(t('prod.chargedOk', { no: done.batchNo }))
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-    setConfirmCharge(false)
-    if (isNew) navigate(`${BASE}/${saved.id}`, { replace: true })
-  }
-
-  const onDelete = async () => {
-    try {
-      await remove.mutateAsync(batchId!)
-      message.success(t('store.deleted'))
-      navigate(BASE)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
-
-  const onCancel = async (reason: string) => {
-    try {
-      await cancel.mutateAsync({ id: batchId!, reason })
-      message.success(t('store.cancelOk', { no: batch?.batchNo }))
-      setCancelling(false)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
+  const editor = useDraftEditor({
+    id: batchId,
+    base: BASE,
+    form,
+    current: batch,
+    numberOf: (d) => d.batchNo,
+    toBody: (v) => toRequest(v, plantId!),
+    save: useSaveBatch(),
+    post: useChargeBatch(),
+    postedText: 'prod.chargedOk',
+    remove: useDeleteBatch(),
+    cancel: useCancelBatch(),
+  })
 
   // ---- render ----
 
   if (isNew && !currentPlant) return <NoPlant />
-  if (batchQuery.isLoading) return <div className="center-block"><Spin size="large" /></div>
-  if (!isNew && !batch) {
-    return <div className="panel"><EmptyState title={t('store.notFound')} action={<Link to={BASE}>{t('common.back')}</Link>} /></div>
-  }
+  if (batchQuery.isLoading || (!isNew && !batch)) return <DocumentPlaceholder loading={batchQuery.isLoading} base={BASE} />
 
   const required = { required: true, message: t('common.required') }
   const decimalsRule = (decimals: number, unit?: string) => ({
@@ -335,27 +234,6 @@ function BatchEditor({ batchId }: { batchId?: number }) {
   const chosenMill = millOptions.find((o) => o.value === ballMillId)
   const noMills = editable && machines.data !== undefined && !machines.data.some((m) => m.type === 'BALL_MILL')
   const status = batch?.status
-
-  const actions = (
-    <Space wrap>
-      <Button icon={<ArrowLeftOutlined />} onClick={goBack}>{t('common.back')}</Button>
-      {editable && !isNew && (
-        <Popconfirm title={t('store.deleteTitle')} okText={t('common.delete')} cancelText={t('common.cancel')}
-          okButtonProps={{ danger: true }} onConfirm={onDelete}>
-          <Button danger icon={<DeleteOutlined />} loading={remove.isPending}>{t('store.deleteDraft')}</Button>
-        </Popconfirm>
-      )}
-      {editable && <Button icon={<SaveOutlined />} loading={save.isPending && !confirmCharge} onClick={onSave}>{t('store.saveDraft')}</Button>}
-      {editable && <Button type="primary" icon={<ThunderboltOutlined />} disabled={save.isPending || charge.isPending} onClick={onChargeClick}>{t('prod.charge')}</Button>}
-      {canEntry && status === 'CHARGED' && (
-        <Button type="primary" icon={<CheckCircleOutlined />} onClick={() => setDischarging(true)}>{t('prod.discharge')}</Button>
-      )}
-      {canEntry && status === 'DISCHARGED' && <Button onClick={() => setDischarging(true)}>{t('prod.updateTest')}</Button>}
-      {can('PRODUCTION_CANCEL') && (status === 'CHARGED' || status === 'DISCHARGED') && (
-        <Button danger icon={<StopOutlined />} onClick={() => setCancelling(true)}>{t('prod.cancelBatch')}</Button>
-      )}
-    </Space>
-  )
 
   return (
     <>
@@ -369,7 +247,15 @@ function BatchEditor({ batchId }: { batchId?: number }) {
           </Space>
         )}
         icon={<SyncOutlined />}
-        extra={actions}
+        extra={(
+          <DraftEditorButtons editor={editor} editable={editable} postText={t('prod.charge')} postIcon={<ThunderboltOutlined />}
+            cancelText={t('prod.cancelBatch')} canCancel={can('PRODUCTION_CANCEL') && (status === 'CHARGED' || status === 'DISCHARGED')}>
+            {canEntry && status === 'CHARGED' && (
+              <Button type="primary" icon={<CheckCircleOutlined />} onClick={() => setDischarging(true)}>{t('prod.discharge')}</Button>
+            )}
+            {canEntry && status === 'DISCHARGED' && <Button onClick={() => setDischarging(true)}>{t('prod.updateTest')}</Button>}
+          </DraftEditorButtons>
+        )}
       />
 
       <FadeIn delay={0.04}>
@@ -438,16 +324,7 @@ function BatchEditor({ batchId }: { batchId?: number }) {
         <FadeIn delay={0.08} className="panel doc-panel">
           <div className="form-section">{t('store.details')}</div>
           <Row gutter={16}>
-            <Col xs={12} md={6}>
-              <Form.Item name="prodDate" label={t('prod.prodDate')} rules={[required]}>
-                <DatePicker format="DD-MM-YYYY" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
-              </Form.Item>
-            </Col>
-            <Col xs={12} md={6}>
-              <Form.Item name="shiftId" label={t('prod.shift')} rules={[required]}>
-                <Select options={shiftOptions} loading={shifts.isLoading} />
-              </Form.Item>
-            </Col>
+            <ShiftFields keep={batch} />
             <Col xs={24} md={12}>
               <Form.Item name="ballMillId" label={t('prod.ballMill')} rules={[required]}>
                 <Select options={millOptions} loading={machines.isLoading} showSearch={{ optionFilterProp: 'label' }} />
@@ -460,12 +337,12 @@ function BatchEditor({ batchId }: { batchId?: number }) {
             </Col>
             <Col xs={12} md={6}>
               <Form.Item name="chargeTon" label={t('prod.chargeTon')} rules={[required]}>
-                <InputNumber<number> min={0} step={1} suffix="T" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput step={1} suffix="T" />
               </Form.Item>
             </Col>
             <Col xs={12} md={6}>
               <Form.Item name="waterLitres" label={t('prod.water')}>
-                <InputNumber<number> min={0} step={100} suffix="L" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput step={100} suffix="L" />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
@@ -515,20 +392,20 @@ function BatchEditor({ batchId }: { batchId?: number }) {
                     return (
                       <div key={field.key} className="doc-line">
                         <span className="line-no">{index + 1}</span>
-                        <Cell label={t('store.material')} className="span-2">
+                        <LineCell label={t('store.material')} className="line-cell span-2">
                           <Form.Item name={[field.name, 'materialId']} rules={[required]}>
                             <Select showSearch={{ optionFilterProp: 'label' }} options={materialOptions} loading={materials.isLoading}
                               popupMatchSelectWidth={false} aria-label={t('store.material')} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('store.godown')}>
+                        </LineCell>
+                        <LineCell label={t('store.godown')} className="line-cell">
                           <Form.Item name={[field.name, 'locationId']} rules={[required]}>
                             <Select options={godownOptions} loading={godowns.isLoading} popupMatchSelectWidth={false} aria-label={t('store.godown')} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('store.quantity')}>
+                        </LineCell>
+                        <LineCell label={t('store.quantity')} className="line-cell">
                           <Form.Item name={[field.name, 'quantity']} rules={[required, decimalsRule(decimals, m?.unit)]}>
-                            <InputNumber<number> min={0} suffix={m?.unit} style={{ width: '100%' }} inputMode="decimal" aria-label={t('store.quantity')} />
+                            <NumberInput suffix={m?.unit} aria-label={t('store.quantity')} />
                           </Form.Item>
                           {avail !== undefined && (
                             <div className={`line-hint${line?.quantity != null && line.quantity > avail ? ' short' : ''}`}>
@@ -546,7 +423,7 @@ function BatchEditor({ batchId }: { batchId?: number }) {
                               </div>
                             )
                           })()}
-                        </Cell>
+                        </LineCell>
                         <div className="line-remove">
                           {editable && fields.length > 1 && (
                             <Button type="text" danger icon={<MinusCircleOutlined />} aria-label={t('common.delete')} onClick={() => removeLine(field.name)} />
@@ -569,36 +446,22 @@ function BatchEditor({ batchId }: { batchId?: number }) {
         </FadeIn>
       </Form>
 
-      <Modal
-        open={confirmCharge}
-        title={t('prod.chargeTitle', { mill: chosenMill?.label ?? '' })}
-        okText={t('prod.charge')}
-        cancelText={t('common.cancel')}
-        confirmLoading={save.isPending || charge.isPending}
-        onOk={onChargeConfirmed}
-        onCancel={() => setConfirmCharge(false)}
-      >
-        <p>{t('prod.chargeHint')}</p>
-        <ul className="charge-list">
-          {(lines ?? []).map((l, i) => {
-            const m = l?.materialId ? materialById.get(l.materialId) : undefined
-            return m ? <li key={i}><span>{m.code} · {m.name}</span><b>{qty(l.quantity, m.decimals)} {m.unit}</b></li> : null
-          })}
-        </ul>
-      </Modal>
-
       {batch && plantId !== undefined && (
         <DischargeModal batch={discharging ? toSummary(batch) : null} plantId={plantId} onClose={() => setDischarging(false)} />
       )}
-      <ReasonModal
-        open={cancelling}
-        title={t('store.cancelTitle', { no: batch?.batchNo })}
-        hint={t('prod.cancelBatchHint')}
-        okText={t('prod.cancelBatch')}
-        loading={cancel.isPending}
-        onOk={onCancel}
-        onClose={() => setCancelling(false)}
-      />
+      <DraftEditorDialogs editor={editor} no={batch?.batchNo} postTitle={t('prod.chargeTitle', { mill: chosenMill?.label ?? '' })}
+        postText={t('prod.charge')} cancelText={t('prod.cancelBatch')} cancelHint={t('prod.cancelBatchHint')}
+        postHint={(
+          <>
+            <p>{t('prod.chargeHint')}</p>
+            <ul className="charge-list">
+              {(lines ?? []).map((l, i) => {
+                const m = l?.materialId ? materialById.get(l.materialId) : undefined
+                return m ? <li key={i}><span>{m.code} · {m.name}</span><b>{qty(l.quantity, m.decimals)} {m.unit}</b></li> : null
+              })}
+            </ul>
+          </>
+        )} />
     </>
   )
 }

@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
-import { App, Col, DatePicker, Form, InputNumber, Modal, Row, Select } from 'antd'
+import { App, Col, DatePicker, Form, Modal, Row, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
 import type { BodyBatchSummary, DischargeRequest } from '../../api/types'
 import { useDischargeBatch, useProdMachines } from './api'
 import { DATE_TIME, duration, toLocalDateTime } from './time'
@@ -20,6 +21,7 @@ export default function DischargeModal({ batch, plantId, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const discharge = useDischargeBatch()
   const machines = useProdMachines(plantId)
@@ -45,7 +47,7 @@ export default function DischargeModal({ batch, plantId, onClose }: {
       message.success(t('prod.dischargedOk', { no: saved.batchNo }))
       onClose()
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -82,17 +84,17 @@ export default function DischargeModal({ batch, plantId, onClose }: {
           </Col>
           <Col xs={8}>
             <Form.Item name="slipDensity" label={t('prod.density')} rules={[required]}>
-              <InputNumber<number> min={1000} max={2500} step={1} suffix="g/L" style={{ width: '100%' }} inputMode="decimal" />
+              <NumberInput min={1000} max={2500} step={1} suffix="g/L" />
             </Form.Item>
           </Col>
           <Col xs={8}>
             <Form.Item name="slipViscosity" label={t('prod.viscosity')}>
-              <InputNumber<number> min={0} max={999} suffix="s" style={{ width: '100%' }} inputMode="decimal" />
+              <NumberInput max={999} suffix="s" />
             </Form.Item>
           </Col>
           <Col xs={8}>
             <Form.Item name="slipResidue" label={t('prod.residue')} rules={[required]}>
-              <InputNumber<number> min={0} max={100} step={0.1} suffix="%" style={{ width: '100%' }} inputMode="decimal" />
+              <NumberInput max={100} step={0.1} suffix="%" />
             </Form.Item>
           </Col>
         </Row>

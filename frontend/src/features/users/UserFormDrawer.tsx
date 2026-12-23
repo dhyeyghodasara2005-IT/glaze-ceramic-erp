@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 import { App, Button, Col, Drawer, Form, Input, Row, Select, Space, Switch } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
+import { useAuth } from '../../auth/AuthContext'
 import type { User, UserCreateRequest } from '../../api/types'
 import { blankToUndefined, PASSWORD_MAX, PASSWORD_MIN, patterns } from '../../api/validation'
-import { useDrawerSize } from '../../components/useDrawerSize'
-import { useAuth } from '../../auth/AuthContext'
 import { LANGUAGES } from '../../i18n'
 import { usePlants } from '../plants/api'
 import { useRoles } from '../roles/api'
@@ -23,6 +23,7 @@ type FormValues = UserCreateRequest
 export default function UserFormDrawer({ open, user, onClose }: Props) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const { can, refresh, user: me } = useAuth()
   const drawerSize = useDrawerSize()
   const [form] = Form.useForm<FormValues>()
@@ -68,7 +69,7 @@ export default function UserFormDrawer({ open, user, onClose }: Props) {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 

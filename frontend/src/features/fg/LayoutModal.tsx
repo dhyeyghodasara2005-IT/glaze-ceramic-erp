@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
-import { App, Col, Form, Input, InputNumber, Modal, Row, Segmented, Select } from 'antd'
+import { App, Col, Form, Input, Modal, Row, Segmented, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
 import { PILLAR_KINDS, PILLAR_ZONES, type PillarKind, type PillarZone } from '../../api/types'
 import { useSetLayout } from './fgApi'
 
@@ -22,6 +23,7 @@ interface Values {
 export default function LayoutModal({ open, godownId, onClose }: { open: boolean; godownId: number; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const setLayout = useSetLayout()
   const v = Form.useWatch([], form) as Partial<Values> | undefined
@@ -39,7 +41,7 @@ export default function LayoutModal({ open, godownId, onClose }: { open: boolean
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -63,12 +65,12 @@ export default function LayoutModal({ open, godownId, onClose }: { open: boolean
           </Col>
           <Col xs={8}>
             <Form.Item name="from" label={t('fg.fromNo')} rules={[required]}>
-              <InputNumber<number> min={1} max={999} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole min={1} max={999} />
             </Form.Item>
           </Col>
           <Col xs={8}>
             <Form.Item name="to" label={t('fg.toNo')} rules={[required]}>
-              <InputNumber<number> min={1} max={999} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole min={1} max={999} />
             </Form.Item>
           </Col>
           <Col xs={12}>
@@ -83,7 +85,7 @@ export default function LayoutModal({ open, godownId, onClose }: { open: boolean
           </Col>
           <Col xs={12}>
             <Form.Item name="firstWalkOrder" label={t('fg.firstWalk')} tooltip={t('fg.walkOrderHint')}>
-              <InputNumber<number> min={1} max={9999} precision={0} placeholder={t('fg.unchanged')} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole min={1} max={9999} placeholder={t('fg.unchanged')} />
             </Form.Item>
           </Col>
           <Col xs={12}>

@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api } from '../../api/client'
-import type { DocStatus, LineEntry, LineEntryRequest, LineEntrySummary, LineOverview, LineStage, PageResponse, Permission } from '../../api/types'
+import { api, cancelRecord, getJson, saveRecord } from '../../api/client'
+import type {
+  DocStatus, LineEntry, LineEntryRequest, LineEntrySummary, LineOverview, LineStage, PageResponse, Permission,
+} from '../../api/types'
 import { useProdMutation } from './api'
 
 // Step 4c/4d: /api/production/line-entries?stage=GLAZE|KILN|POLISH and /api/production/line/overview
@@ -8,7 +10,7 @@ import { useProdMutation } from './api'
 export function useLineOverview(plantId?: number) {
   return useQuery({
     queryKey: ['line-overview', plantId],
-    queryFn: async () => (await api.get<LineOverview>('/production/line/overview', { params: { plantId } })).data,
+    queryFn: () => getJson<LineOverview>('/production/line/overview', { plantId }),
     enabled: plantId !== undefined,
     refetchInterval: 60_000,
   })
@@ -28,7 +30,7 @@ export interface LineSearch {
 export function useLineEntries(params: LineSearch | null) {
   return useQuery({
     queryKey: ['line-entries', params],
-    queryFn: async () => (await api.get<PageResponse<LineEntrySummary>>('/production/line-entries', { params })).data,
+    queryFn: () => getJson<PageResponse<LineEntrySummary>>('/production/line-entries', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -37,25 +39,21 @@ export function useLineEntries(params: LineSearch | null) {
 export function useLineEntry(id?: number) {
   return useQuery({
     queryKey: ['line-entry', id],
-    queryFn: async () => (await api.get<LineEntry>(`/production/line-entries/${id}`)).data,
+    queryFn: () => getJson<LineEntry>(`/production/line-entries/${id}`),
     enabled: id !== undefined,
   })
 }
 
 export const useSaveLineEntry = () =>
-  useProdMutation('line-entry', async ({ id, body }: { id?: number; body: LineEntryRequest }) =>
-    id
-      ? (await api.put<LineEntry>(`/production/line-entries/${id}`, body)).data
-      : (await api.post<LineEntry>('/production/line-entries', body)).data,
-  )
+  useProdMutation('line-entry', (form: { id?: number; body: LineEntryRequest }) =>
+    saveRecord<LineEntry>('/production/line-entries', form))
 
 export const usePostLineEntry = () =>
   useProdMutation('line-entry', async (id: number) => (await api.post<LineEntry>(`/production/line-entries/${id}/post`)).data)
 
 export const useCancelLineEntry = () =>
-  useProdMutation('line-entry', async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<LineEntry>(`/production/line-entries/${id}/cancel`, { reason })).data,
-  )
+  useProdMutation('line-entry', (cancelled: { id: number; reason: string }) =>
+    cancelRecord<LineEntry>('/production/line-entries', cancelled))
 
 export const useDeleteLineEntry = () =>
   useProdMutation('line-entry', async (id: number) => {

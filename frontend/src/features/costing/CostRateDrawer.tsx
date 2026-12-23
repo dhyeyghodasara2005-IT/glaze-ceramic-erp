@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
-import { App, Button, Col, DatePicker, Drawer, Form, Input, InputNumber, Row, Segmented, Select, Space } from 'antd'
+import { App, Col, DatePicker, Form, Input, Row, Segmented, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import FormDrawer from '../../components/FormDrawer'
+import NumberInput from '../../components/NumberInput'
 import { KIND_UNITS, METER_KINDS, type CostRate, type MeterKind, type MeterUnit } from '../../api/types'
-import { useDrawerSize } from '../../components/useDrawerSize'
 import { useUnit } from '../energy/energyParts'
 import { useSaveCostRate } from './costingApi'
 
@@ -28,7 +29,7 @@ export default function CostRateDrawer({ open, plantId, rate, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const size = useDrawerSize(480)
+  const { showFormError } = useErrorToast()
   const unitName = useUnit()
   const [form] = Form.useForm<Values>()
   const save = useSaveCostRate()
@@ -52,19 +53,14 @@ export default function CostRateDrawer({ open, plantId, rate, onClose }: {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
   return (
-    <Drawer open={open} onClose={onClose} size={size} destroyOnHidden title={rate ? t('costing.editRate') : t('costing.newRate')}
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>{t('common.save')}</Button>
-        </Space>
-      }>
+    <FormDrawer title={rate ? t('costing.editRate') : t('costing.newRate')} open={open} width={480} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form<Values> form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={24} sm={14}>
@@ -81,8 +77,7 @@ export default function CostRateDrawer({ open, plantId, rate, onClose }: {
           <Col xs={24} sm={12}>
             <Form.Item name="rate" label={t('costing.rate')} rules={[required]}
               extra={kind === 'COAL' ? t('costing.coalHint') : undefined}>
-              <InputNumber<number> min={0} precision={4} prefix="₹" suffix={unit ? `/ ${unitName(unit)}` : undefined}
-                inputMode="decimal" style={{ width: '100%' }} />
+              <NumberInput precision={4} prefix="₹" suffix={unit ? `/ ${unitName(unit)}` : undefined} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
@@ -97,6 +92,6 @@ export default function CostRateDrawer({ open, plantId, rate, onClose }: {
           </Col>
         </Row>
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

@@ -3,10 +3,10 @@ import { App, Button, DatePicker, Descriptions, Drawer, Input, InputNumber, Popc
 import { CheckCircleFilled, CheckOutlined, CloseCircleFilled, CloseOutlined, ExperimentOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { errorMessage } from '../../api/errors'
-import type { LabVerdict } from '../../api/types'
 import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
+import type { LabVerdict } from '../../api/types'
 import { shortDate } from '../store/format'
 import { fmt } from '../dashboard/charts'
 import { useDeleteLabTest, useLabForm, useSaveLabTest } from './labApi'
@@ -22,6 +22,7 @@ export default function LabTestDrawer({ sample, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can } = useAuth()
   const size = useDrawerSize(620)
   const form = useLabForm(sample)
@@ -60,7 +61,7 @@ export default function LabTestDrawer({ sample, onClose }: {
       message.success(t(verdict === 'ACCEPTED' ? 'lab.acceptedOk' : 'lab.rejectedOk', { what: f.sample.materialName }))
       onClose()
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -71,7 +72,7 @@ export default function LabTestDrawer({ sample, onClose }: {
       message.success(t('lab.takenBack'))
       onClose()
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

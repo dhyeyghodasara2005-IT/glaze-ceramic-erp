@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
-import { App, Button, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Switch } from 'antd'
+import { App, Col, Form, Input, InputNumber, Row, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { useDrawerSize } from '../../components/useDrawerSize'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../components/FormDrawer'
+import NumberInput from '../../components/NumberInput'
+import { useAuth } from '../../auth/AuthContext'
 import type { Plant, PlantRequest } from '../../api/types'
 import { blankToUndefined, patterns, toUpper } from '../../api/validation'
-import { useAuth } from '../../auth/AuthContext'
 import { useCompanies } from '../companies/api'
 import { useSavePlant } from './api'
 
@@ -17,8 +18,8 @@ interface Props {
 
 export default function PlantFormDrawer({ open, plant, onClose }: Props) {
   const { t } = useTranslation()
-  const drawerSize = useDrawerSize()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const { refresh } = useAuth()
   const [form] = Form.useForm<PlantRequest>()
   const save = useSavePlant()
@@ -38,28 +39,15 @@ export default function PlantFormDrawer({ open, plant, onClose }: Props) {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={plant ? t('plant.edit') : t('plant.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={plant ? t('plant.edit') : t('plant.new')} open={open} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Form.Item name="companyId" label={t('plant.company')} rules={[required]}>
           <Select
@@ -131,19 +119,17 @@ export default function PlantFormDrawer({ open, plant, onClose }: Props) {
         <Row gutter={16}>
           <Col xs={12}>
             <Form.Item name="latitude" label={t('plant.latitude')} extra={t('plant.locationHint')}>
-              <InputNumber min={-90} max={90} precision={5} style={{ width: '100%' }} placeholder="22.81730" inputMode="decimal" />
+              <NumberInput min={-90} max={90} precision={5} placeholder="22.81730" />
             </Form.Item>
           </Col>
           <Col xs={12}>
             <Form.Item name="longitude" label={t('plant.longitude')}>
-              <InputNumber min={-180} max={180} precision={5} style={{ width: '100%' }} placeholder="70.83780" inputMode="decimal" />
+              <NumberInput min={-180} max={180} precision={5} placeholder="70.83780" />
             </Form.Item>
           </Col>
         </Row>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

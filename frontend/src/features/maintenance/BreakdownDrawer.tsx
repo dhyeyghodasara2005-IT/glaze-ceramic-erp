@@ -4,10 +4,10 @@ import { CheckOutlined, EditOutlined, StopOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
-import { BREAKDOWN_CATEGORIES, type BreakdownCategory } from '../../api/types'
 import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
+import { useAuth } from '../../auth/AuthContext'
+import { BREAKDOWN_CATEGORIES, type BreakdownCategory } from '../../api/types'
 import { dateTime, money, qty } from '../store/format'
 import ReasonModal from '../production/ReasonModal'
 import { DATE_TIME, dayClock, duration, toLocalDateTime } from '../production/time'
@@ -30,6 +30,7 @@ interface CloseValues {
 export default function BreakdownDrawer({ id, onClose }: { id?: number; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError, showFormError } = useErrorToast()
   const { can } = useAuth()
   const width = useDrawerSize(640)
   const query = useBreakdown(id)
@@ -45,7 +46,6 @@ export default function BreakdownDrawer({ id, onClose }: { id?: number; onClose:
   const mayClose = isOpen && can('MAINTENANCE_ENTRY')
   const mayEdit = isOpen && (can('BREAKDOWN_REPORT') || can('MAINTENANCE_ENTRY'))
   const mayCancel = (isOpen && (can('BREAKDOWN_REPORT') || can('MAINTENANCE_ENTRY'))) || (b?.status === 'CLOSED' && can('MAINTENANCE_CANCEL'))
-
 
   useEffect(() => {
     if (mayClose) form.setFieldsValue({ restartedAt: dayjs(), spares: [] })
@@ -73,7 +73,7 @@ export default function BreakdownDrawer({ id, onClose }: { id?: number; onClose:
       })
       message.success(t('maint.closedOk', { machine: done.machine.name, time: duration(done.stoppedAt, done.restartedAt) }))
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -83,7 +83,7 @@ export default function BreakdownDrawer({ id, onClose }: { id?: number; onClose:
       message.success(t('maint.cancelledOk', { no: b!.breakdownNo }))
       setCancelling(false)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

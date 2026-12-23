@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Alert, App, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Spin } from 'antd'
-import { ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, DeleteOutlined, MinusCircleOutlined, PlusOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo } from 'react'
+import { Alert, Button, DatePicker, Form, Input, Select, Space } from 'antd'
+import { ArrowRightOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import LineCell from '../../components/LineCell'
+import NumberInput from '../../components/NumberInput'
 import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
-import { BREAKAGE_REASONS, type BreakageReason, type FgDocType, type FgDocument, type FgStockRow } from '../../api/types'
+import { BREAKAGE_REASONS, type BreakageReason, type FgDocType, type FgStockRow } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import DocStatusTag from '../store/DocStatusTag'
-import { dateTime, qty, shortDate } from '../store/format'
-import ReasonModal from '../production/ReasonModal'
+import { qty, shortDate } from '../store/format'
+import { DocumentPlaceholder, DocumentStatusAlerts, DraftEditorButtons, DraftEditorDialogs } from '../documents/DraftEditorParts'
+import { useDraftEditor } from '../documents/useDraftEditor'
 import {
   useCancelFgDocument, useDeleteFgDocument, useFgDesigns, useFgDocument, useFgGrades, useFgPillars, useFgStock,
   usePostFgDocument, useSaveFgDocument,
@@ -43,15 +44,6 @@ const SHORT = /^[A-Z0-9][A-Z0-9./-]{0,9}$/
 const BATCH = /^[A-Z0-9][A-Z0-9./-]{0,39}$/
 const tidy = (v?: string) => v?.toUpperCase().replace(/\s+/g, '')
 
-function Cell({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={className}>
-      <span className="line-label">{label}</span>
-      {children}
-    </div>
-  )
-}
-
 /** /fg/opening/new, /fg/breakage/12, /fg/regrading/3 ... - one editor, the type decides the row's fields. */
 export default function FgDocumentPage({ type }: { type: FgDocType }) {
   const { id } = useParams()
@@ -60,14 +52,10 @@ export default function FgDocumentPage({ type }: { type: FgDocType }) {
 
 function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
   const { t } = useTranslation()
-  const { message } = App.useApp()
-  const navigate = useNavigate()
-  const location = useLocation()
   const [params] = useSearchParams()
   const { can, currentPlant } = useAuth()
   const base = FG_DOC_TYPES[type].path
   const isNew = docId === undefined
-  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate(base))
 
   const docQuery = useFgDocument(docId)
   const doc = docQuery.data
@@ -80,13 +68,6 @@ function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
   const pillars = useFgPillars(editable && putsTo ? plantId : undefined)
   const grades = useFgGrades(editable && putsTo)
   const designs = useFgDesigns(editable && type === 'OPENING')
-
-  const save = useSaveFgDocument()
-  const post = usePostFgDocument()
-  const cancel = useCancelFgDocument()
-  const remove = useDeleteFgDocument()
-  const [confirmPost, setConfirmPost] = useState(false)
-  const [cancelling, setCancelling] = useState(false)
 
   const [form] = Form.useForm<FormValues>()
   const rows = Form.useWatch('lines', form) as RowValues[] | undefined
@@ -147,76 +128,28 @@ function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
   }
   const totalBoxes = (rows ?? []).reduce((s, r) => s + (r?.boxes ?? 0), 0)
 
-  async function saveDraft(): Promise<FgDocument | undefined> {
-    let v: FormValues
-    try {
-      v = await form.validateFields()
-    } catch {
-      return undefined
-    }
-    try {
-      return await save.mutateAsync({
-        id: docId,
-        body: {
-          plantId: plantId!,
-          docType: type,
-          docDate: v.docDate.format('YYYY-MM-DD'),
-          remarks: v.remarks?.trim() || undefined,
-          lines: v.lines.map((r) => ({ ...r, boxes: r.boxes!, remarks: r.remarks?.trim() || undefined })),
-        },
-      })
-    } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
-      return undefined
-    }
-  }
-
-  const onSave = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    message.success(t('common.saved'))
-    if (isNew) navigate(`${base}/${saved.id}`, { replace: true })
-  }
-
-  const onPostConfirmed = async () => {
-    const saved = await saveDraft()
-    if (!saved) {
-      setConfirmPost(false)
-      return
-    }
-    try {
-      const done = await post.mutateAsync(saved.id)
-      message.success(t('store.postedOk', { no: done.docNo }))
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-    setConfirmPost(false)
-    if (isNew) navigate(`${base}/${saved.id}`, { replace: true })
-  }
-
-  const onDelete = async () => {
-    try {
-      await remove.mutateAsync(docId!)
-      message.success(t('store.deleted'))
-      navigate(base)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
-
-  const onCancel = async (reason: string) => {
-    try {
-      await cancel.mutateAsync({ id: docId!, reason })
-      message.success(t('store.cancelOk', { no: doc?.docNo }))
-      setCancelling(false)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
+  const editor = useDraftEditor({
+    id: docId,
+    base: base,
+    form,
+    current: doc,
+    numberOf: (d) => d.docNo,
+    toBody: (v) => ({
+      plantId: plantId!,
+      docType: type,
+      docDate: v.docDate.format('YYYY-MM-DD'),
+      remarks: v.remarks?.trim() || undefined,
+      lines: v.lines.map((r) => ({ ...r, boxes: r.boxes!, remarks: r.remarks?.trim() || undefined })),
+    }),
+    save: useSaveFgDocument(),
+    post: usePostFgDocument(),
+    closeOnSaveError: true,
+    remove: useDeleteFgDocument(),
+    cancel: useCancelFgDocument(),
+  })
 
   if (isNew && !currentPlant) return <NoPlant />
-  if (docQuery.isLoading) return <div className="center-block"><Spin size="large" /></div>
-  if (!isNew && !doc) return <div className="panel"><EmptyState title={t('store.notFound')} action={<Link to={base}>{t('common.back')}</Link>} /></div>
+  if (docQuery.isLoading || (!isNew && !doc)) return <DocumentPlaceholder loading={docQuery.isLoading} base={base} />
 
   const required = { required: true, message: t('common.required') }
   const shortRules = [required, { pattern: SHORT, message: t('finishing.codeInvalid') }]
@@ -234,45 +167,15 @@ function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
         )}
         icon={FG_DOC_TYPES[type].icon}
         extra={(
-          <Space wrap>
-            <Button icon={<ArrowLeftOutlined />} onClick={goBack}>{t('common.back')}</Button>
-            {editable && !isNew && (
-              <Popconfirm title={t('store.deleteTitle')} okText={t('common.delete')} cancelText={t('common.cancel')}
-                okButtonProps={{ danger: true }} onConfirm={onDelete}>
-                <Button danger icon={<DeleteOutlined />} loading={remove.isPending}>{t('store.deleteDraft')}</Button>
-              </Popconfirm>
-            )}
-            {editable && <Button icon={<SaveOutlined />} loading={save.isPending && !confirmPost} onClick={onSave}>{t('store.saveDraft')}</Button>}
-            {editable && (
-              <Button type="primary" icon={<CheckCircleOutlined />} disabled={save.isPending || post.isPending}
-                onClick={async () => {
-                  try {
-                    await form.validateFields()
-                    setConfirmPost(true)
-                  } catch {
-                    /* shown under the fields */
-                  }
-                }}>
-                {t('store.post')}
-              </Button>
-            )}
-            {doc?.status === 'POSTED' && can('FG_CANCEL') && (
-              <Button danger icon={<StopOutlined />} onClick={() => setCancelling(true)}>{t('fg.doc.cancel')}</Button>
-            )}
-          </Space>
+          <DraftEditorButtons editor={editor} editable={editable} cancelText={t('fg.doc.cancel')}
+            canCancel={doc?.status === 'POSTED' && can('FG_CANCEL')} />
         )}
       />
 
       <FadeIn delay={0.04}>
         {editable && <Alert className="doc-alert" type="info" showIcon title={t(`fg.doc.hint.${type}`)} />}
         {noPillars && <Alert className="doc-alert" type="warning" showIcon title={t('fg.noPillarsForPack')} />}
-        {doc?.status === 'POSTED' && (
-          <Alert className="doc-alert" type="success" showIcon title={t('store.postedInfo', { by: doc.postedBy, at: dateTime(doc.postedAt) })} />
-        )}
-        {doc?.status === 'CANCELLED' && (
-          <Alert className="doc-alert" type="error" showIcon
-            title={t('store.cancelledInfo', { by: doc.cancelledBy, at: dateTime(doc.cancelledAt), reason: doc.cancelReason })} />
-        )}
+        <DocumentStatusAlerts doc={doc} />
       </FadeIn>
 
       <Form<FormValues> form={form} layout="vertical" disabled={!editable} className={editable ? undefined : 'doc-readonly'}>
@@ -314,7 +217,7 @@ function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
                     const row = rows?.[index]
                     const source = row?.fromStockId ? stockRows.get(row.fromStockId) : undefined
                     const fromCell = (
-                      <Cell label={t('fg.doc.from')} className="span-2">
+                      <LineCell label={t('fg.doc.from')} className="span-2">
                         <Form.Item name={[field.name, 'fromStockId']} rules={[required]}>
                           <Select options={stockOptions} loading={stock.isLoading} showSearch={{ optionFilterProp: 'label' }}
                             popupMatchSelectWidth={false} aria-label={t('fg.doc.from')}
@@ -325,45 +228,45 @@ function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
                             }} />
                         </Form.Item>
                         {source && editable && <div className="line-hint">{t('fg.doc.thereNow', { n: source.boxes.toLocaleString('en-IN'), batch: source.batchCode })}</div>}
-                      </Cell>
+                      </LineCell>
                     )
                     const boxesCell = (
-                      <Cell label={t('finishing.boxes')}>
+                      <LineCell label={t('finishing.boxes')}>
                         <Form.Item name={[field.name, 'boxes']} rules={[required, {
                           validator: async (_, v?: number | null) => {
                             if (editable && source && v && v > source.boxes) throw new Error(t('fg.doc.tooMany', { n: source.boxes }))
                           },
                         }]}>
-                          <InputNumber<number> min={1} precision={0} style={{ width: '100%' }} inputMode="numeric" aria-label={t('finishing.boxes')} />
+                          <NumberInput whole min={1} aria-label={t('finishing.boxes')} />
                         </Form.Item>
-                      </Cell>
+                      </LineCell>
                     )
                     const target = (
                       <>
-                        <Cell label={t('finishing.grade')}>
+                        <LineCell label={t('finishing.grade')}>
                           <Form.Item name={[field.name, 'gradeId']} rules={[required]}>
                             <Select options={gradeOptions} loading={grades.isLoading} aria-label={t('finishing.grade')} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('finishing.shade')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.shade')}>
                           <Form.Item name={[field.name, 'shade']} rules={shortRules} normalize={tidy}>
                             <Input maxLength={10} aria-label={t('finishing.shade')} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('finishing.caliber')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.caliber')}>
                           <Form.Item name={[field.name, 'caliber']} rules={shortRules} normalize={tidy}>
                             <Input maxLength={10} aria-label={t('finishing.caliber')} />
                           </Form.Item>
-                        </Cell>
+                        </LineCell>
                       </>
                     )
                     const pillarCell = (
-                      <Cell label={t('fg.pillar')}>
+                      <LineCell label={t('fg.pillar')}>
                         <Form.Item name={[field.name, 'pillarId']} rules={[required]}>
                           <Select options={pillarOptions} loading={pillars.isLoading} showSearch={{ optionFilterProp: 'label' }}
                             aria-label={t('fg.pillar')} />
                         </Form.Item>
-                      </Cell>
+                      </LineCell>
                     )
                     return (
                       <div key={field.key} className="doc-line">
@@ -371,17 +274,17 @@ function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
                         {type === 'OPENING' && (
                           <>
                             {pillarCell}
-                            <Cell label={t('fg.design')} className="span-2">
+                            <LineCell label={t('fg.design')} className="span-2">
                               <Form.Item name={[field.name, 'designId']} rules={[required]}>
                                 <Select options={designOptions} loading={designs.isLoading} showSearch={{ optionFilterProp: 'label' }}
                                   popupMatchSelectWidth={false} aria-label={t('fg.design')} />
                               </Form.Item>
-                            </Cell>
-                            <Cell label={t('fg.batch')}>
+                            </LineCell>
+                            <LineCell label={t('fg.batch')}>
                               <Form.Item name={[field.name, 'batchCode']} rules={[required, { pattern: BATCH, message: t('finishing.codeInvalid') }]} normalize={tidy}>
                                 <Input maxLength={40} aria-label={t('fg.batch')} />
                               </Form.Item>
-                            </Cell>
+                            </LineCell>
                             {target}
                             {boxesCell}
                           </>
@@ -390,16 +293,16 @@ function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
                           <>
                             {fromCell}
                             {boxesCell}
-                            <Cell label={t('fg.doc.reason')}>
+                            <LineCell label={t('fg.doc.reason')}>
                               <Form.Item name={[field.name, 'reason']} rules={[required]}>
                                 <Select options={BREAKAGE_REASONS.map((r) => ({ value: r, label: t(`fg.doc.reasons.${r}`) }))} aria-label={t('fg.doc.reason')} />
                               </Form.Item>
-                            </Cell>
-                            <Cell label={t('store.remarks')}>
+                            </LineCell>
+                            <LineCell label={t('store.remarks')}>
                               <Form.Item name={[field.name, 'remarks']}>
                                 <Input maxLength={255} aria-label={t('store.remarks')} />
                               </Form.Item>
-                            </Cell>
+                            </LineCell>
                           </>
                         )}
                         {type === 'REGRADE' && (
@@ -444,19 +347,8 @@ function DocEditor({ type, docId }: { type: FgDocType; docId?: number }) {
         </FadeIn>
       </Form>
 
-      <Modal open={confirmPost} title={t('fg.doc.postTitle')} okText={t('store.post')} cancelText={t('common.cancel')}
-        confirmLoading={save.isPending || post.isPending} onOk={onPostConfirmed} onCancel={() => setConfirmPost(false)}>
-        {t(`fg.doc.postHint.${type}`)}
-      </Modal>
-      <ReasonModal
-        open={cancelling}
-        title={t('store.cancelTitle', { no: doc?.docNo })}
-        hint={t('fg.doc.cancelHint')}
-        okText={t('fg.doc.cancel')}
-        loading={cancel.isPending}
-        onOk={onCancel}
-        onClose={() => setCancelling(false)}
-      />
+      <DraftEditorDialogs editor={editor} no={doc?.docNo} postTitle={t('fg.doc.postTitle')} postHint={t(`fg.doc.postHint.${type}`)}
+        cancelText={t('fg.doc.cancel')} cancelHint={t('fg.doc.cancelHint')} />
     </>
   )
 }

@@ -1,32 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Alert, App, Button, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Spin } from 'antd'
-import { ArrowLeftOutlined, CheckCircleOutlined, CloudOutlined, DeleteOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useMemo } from 'react'
+import { Alert, Col, DatePicker, Form, Input, Row, Select, Space } from 'antd'
+import { CloudOutlined } from '@ant-design/icons'
+import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import NumberInput from '../../components/NumberInput'
 import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
 import type { SprayRun, SprayRunRequest } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import DocStatusTag from '../store/DocStatusTag'
-import { dateTime, qty, shortDate } from '../store/format'
-import {
-  useAvailableBatches,
-  useCancelRun,
-  useCurrentShift,
-  useDeleteRun,
-  usePostRun,
-  useProdMachines,
-  useProdShifts,
-  useSaveRun,
-  useSprayRun,
-} from './api'
+import { qty, shortDate } from '../store/format'
+import { DocumentPlaceholder, DocumentStatusAlerts, DraftEditorButtons, DraftEditorDialogs } from '../documents/DraftEditorParts'
+import { useDraftEditor } from '../documents/useDraftEditor'
+import { useAvailableBatches, useCancelRun, useDeleteRun, usePostRun, useProdMachines, useSaveRun, useSprayRun } from './api'
 import BatchPicker, { type BatchUse, type PickableBatch } from './BatchPicker'
-import ReasonModal from './ReasonModal'
 import { DATE_TIME, toLocalDateTime } from './time'
+import ShiftFields from './ShiftFields'
+import { useStartInCurrentShift } from './useStartInCurrentShift'
 
 const BASE = '/production/spray-runs'
 
@@ -61,12 +53,8 @@ export default function SprayRunPage() {
 
 function RunEditor({ runId }: { runId?: number }) {
   const { t } = useTranslation()
-  const { message } = App.useApp()
-  const navigate = useNavigate()
-  const location = useLocation()
   const { can, currentPlant } = useAuth()
   const isNew = runId === undefined
-  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate(BASE))
 
   const runQuery = useSprayRun(runId)
   const run = runQuery.data
@@ -74,17 +62,8 @@ function RunEditor({ runId }: { runId?: number }) {
   const canEntry = can('BODY_PREP_ENTRY')
   const editable = canEntry && (isNew || run?.status === 'DRAFT')
 
-  const current = useCurrentShift()
-  const shifts = useProdShifts()
   const machines = useProdMachines(plantId)
   const available = useAvailableBatches(editable ? plantId : undefined)
-
-  const save = useSaveRun()
-  const post = usePostRun()
-  const cancel = useCancelRun()
-  const remove = useDeleteRun()
-  const [confirmPost, setConfirmPost] = useState(false)
-  const [cancelling, setCancelling] = useState(false)
 
   const [form] = Form.useForm<FormValues>()
 
@@ -92,11 +71,7 @@ function RunEditor({ runId }: { runId?: number }) {
     if (run) form.setFieldsValue(toForm(run))
   }, [run, form])
 
-  useEffect(() => {
-    if (!isNew || !current.data) return
-    if (!form.isFieldTouched('prodDate')) form.setFieldValue('prodDate', dayjs(current.data.prodDate))
-    if (!form.isFieldTouched('shiftId') && current.data.shiftId) form.setFieldValue('shiftId', current.data.shiftId)
-  }, [isNew, current.data, form])
+  useStartInCurrentShift(form, isNew)
 
   const ofType = (type: string, keep?: { id: number; code: string; name: string }) => {
     const opts = (machines.data ?? []).filter((m) => m.type === type).map((m) => ({ value: m.id, label: `${m.code} · ${m.name}` }))
@@ -105,8 +80,6 @@ function RunEditor({ runId }: { runId?: number }) {
   }
   const dryerOptions = ofType('SPRAY_DRYER', run && { id: run.sprayDryerId, code: run.sprayDryerCode, name: run.sprayDryerName })
   const siloOptions = ofType('SILO', run && { id: run.siloId, code: run.siloCode, name: run.siloName })
-  const shiftOptions = (shifts.data ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))
-  if (run && !shiftOptions.some((o) => o.value === run.shiftId)) shiftOptions.push({ value: run.shiftId, label: `${run.shiftCode} · ${run.shiftName}` })
 
   // What can be picked: slip waiting in tanks, plus whatever this run already uses.
   const pickable = useMemo<PickableBatch[]>(() => {
@@ -119,100 +92,26 @@ function RunEditor({ runId }: { runId?: number }) {
     return [...map.values()]
   }, [run, available.data])
 
-  async function saveDraft(): Promise<SprayRun | undefined> {
-    let values: FormValues
-    try {
-      values = await form.validateFields()
-    } catch {
-      return undefined
-    }
-    try {
-      return await save.mutateAsync({ id: runId, body: toRequest(values, plantId!) })
-    } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
-      return undefined
-    }
-  }
-
-  const onSave = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    message.success(t('common.saved'))
-    if (isNew) navigate(`${BASE}/${saved.id}`, { replace: true })
-  }
-
-  const onPostConfirmed = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    try {
-      const done = await post.mutateAsync(saved.id)
-      message.success(t('store.postedOk', { no: done.runNo }))
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-    setConfirmPost(false)
-    if (isNew) navigate(`${BASE}/${saved.id}`, { replace: true })
-  }
-
-  const onDelete = async () => {
-    try {
-      await remove.mutateAsync(runId!)
-      message.success(t('store.deleted'))
-      navigate(BASE)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
-
-  const onCancel = async (reason: string) => {
-    try {
-      await cancel.mutateAsync({ id: runId!, reason })
-      message.success(t('store.cancelOk', { no: run?.runNo }))
-      setCancelling(false)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
+  const editor = useDraftEditor({
+    id: runId,
+    base: BASE,
+    form,
+    current: run,
+    numberOf: (d) => d.runNo,
+    toBody: (v) => toRequest(v, plantId!),
+    save: useSaveRun(),
+    post: usePostRun(),
+    remove: useDeleteRun(),
+    cancel: useCancelRun(),
+  })
 
   if (isNew && !currentPlant) return <NoPlant />
-  if (runQuery.isLoading) return <div className="center-block"><Spin size="large" /></div>
-  if (!isNew && !run) {
-    return <div className="panel"><EmptyState title={t('store.notFound')} action={<Link to={BASE}>{t('common.back')}</Link>} /></div>
-  }
+  if (runQuery.isLoading || (!isNew && !run)) return <DocumentPlaceholder loading={runQuery.isLoading} base={BASE} />
 
   const required = { required: true, message: t('common.required') }
   const missing = editable && machines.data !== undefined
     ? (['SPRAY_DRYER', 'SILO'] as const).filter((type) => !machines.data!.some((m) => m.type === type))
     : []
-
-  const actions = (
-    <Space wrap>
-      <Button icon={<ArrowLeftOutlined />} onClick={goBack}>{t('common.back')}</Button>
-      {editable && !isNew && (
-        <Popconfirm title={t('store.deleteTitle')} okText={t('common.delete')} cancelText={t('common.cancel')}
-          okButtonProps={{ danger: true }} onConfirm={onDelete}>
-          <Button danger icon={<DeleteOutlined />} loading={remove.isPending}>{t('store.deleteDraft')}</Button>
-        </Popconfirm>
-      )}
-      {editable && <Button icon={<SaveOutlined />} loading={save.isPending && !confirmPost} onClick={onSave}>{t('store.saveDraft')}</Button>}
-      {editable && (
-        <Button type="primary" icon={<CheckCircleOutlined />} disabled={save.isPending || post.isPending}
-          onClick={async () => {
-            try {
-              await form.validateFields()
-              setConfirmPost(true)
-            } catch {
-              /* shown under the fields */
-            }
-          }}>
-          {t('store.post')}
-        </Button>
-      )}
-      {run?.status === 'POSTED' && can('PRODUCTION_CANCEL') && (
-        <Button danger icon={<StopOutlined />} onClick={() => setCancelling(true)}>{t('prod.cancelRun')}</Button>
-      )}
-    </Space>
-  )
 
   return (
     <>
@@ -226,21 +125,18 @@ function RunEditor({ runId }: { runId?: number }) {
           </Space>
         )}
         icon={<CloudOutlined />}
-        extra={actions}
+        extra={(
+          <DraftEditorButtons editor={editor} editable={editable} cancelText={t('prod.cancelRun')}
+            canCancel={run?.status === 'POSTED' && can('PRODUCTION_CANCEL')} />
+        )}
       />
 
       <FadeIn delay={0.04}>
         {missing.map((type) => (
           <Alert key={type} className="doc-alert" type="warning" showIcon title={t('prod.noMachines', { type: t(`machineType.${type}`) })} />
         ))}
-        {run?.status === 'POSTED' && (
-          <Alert className="doc-alert" type="success" showIcon
-            title={`${t('store.postedInfo', { by: run.postedBy, at: dateTime(run.postedAt) })} · ${run.siloCode}: ${t('press.siloHas', { t: qty(run.powderLeft, 1) })}`} />
-        )}
-        {run?.status === 'CANCELLED' && (
-          <Alert className="doc-alert" type="error" showIcon
-            title={t('store.cancelledInfo', { by: run.cancelledBy, at: dateTime(run.cancelledAt), reason: run.cancelReason })} />
-        )}
+        <DocumentStatusAlerts doc={run}
+          postedExtra={run && ` · ${run.siloCode}: ${t('press.siloHas', { t: qty(run.powderLeft, 1) })}`} />
       </FadeIn>
 
       <Form<FormValues> form={form} layout="vertical" disabled={!editable} className={editable ? undefined : 'doc-readonly'}
@@ -248,16 +144,7 @@ function RunEditor({ runId }: { runId?: number }) {
         <FadeIn delay={0.08} className="panel doc-panel">
           <div className="form-section">{t('store.details')}</div>
           <Row gutter={16}>
-            <Col xs={12} md={6}>
-              <Form.Item name="prodDate" label={t('prod.prodDate')} rules={[required]}>
-                <DatePicker format="DD-MM-YYYY" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
-              </Form.Item>
-            </Col>
-            <Col xs={12} md={6}>
-              <Form.Item name="shiftId" label={t('prod.shift')} rules={[required]}>
-                <Select options={shiftOptions} loading={shifts.isLoading} />
-              </Form.Item>
-            </Col>
+            <ShiftFields keep={run} />
             <Col xs={12} md={6}>
               <Form.Item name="sprayDryerId" label={t('prod.sprayDryer')} rules={[required]}>
                 <Select options={dryerOptions} loading={machines.isLoading} />
@@ -282,12 +169,12 @@ function RunEditor({ runId }: { runId?: number }) {
             </Col>
             <Col xs={12} md={4}>
               <Form.Item name="powderTon" label={t('prod.powder')} rules={[required]}>
-                <InputNumber<number> min={0} suffix="T" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput suffix="T" />
               </Form.Item>
             </Col>
             <Col xs={12} md={4}>
               <Form.Item name="powderMoisture" label={t('prod.moisture')}>
-                <InputNumber<number> min={0} max={20} step={0.1} suffix="%" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput max={20} step={0.1} suffix="%" />
               </Form.Item>
             </Col>
           </Row>
@@ -295,17 +182,17 @@ function RunEditor({ runId }: { runId?: number }) {
           <Row gutter={16}>
             <Col xs={8} md={6}>
               <Form.Item name="gasScm" label={t('prod.gas')}>
-                <InputNumber<number> min={0} suffix="SCM" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput suffix="SCM" />
               </Form.Item>
             </Col>
             <Col xs={8} md={6}>
               <Form.Item name="inletTemp" label={t('prod.inlet')}>
-                <InputNumber<number> min={0} max={1200} suffix="°C" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput max={1200} suffix="°C" />
               </Form.Item>
             </Col>
             <Col xs={8} md={6}>
               <Form.Item name="outletTemp" label={t('prod.outlet')}>
-                <InputNumber<number> min={0} max={1200} suffix="°C" style={{ width: '100%' }} inputMode="decimal" />
+                <NumberInput max={1200} suffix="°C" />
               </Form.Item>
             </Col>
             <Col xs={24} md={6}>
@@ -330,26 +217,8 @@ function RunEditor({ runId }: { runId?: number }) {
         </FadeIn>
       </Form>
 
-      <Modal
-        open={confirmPost}
-        title={t('prod.postTitle')}
-        okText={t('store.post')}
-        cancelText={t('common.cancel')}
-        confirmLoading={save.isPending || post.isPending}
-        onOk={onPostConfirmed}
-        onCancel={() => setConfirmPost(false)}
-      >
-        {t('prod.postHint')}
-      </Modal>
-      <ReasonModal
-        open={cancelling}
-        title={t('store.cancelTitle', { no: run?.runNo })}
-        hint={t('prod.cancelRunHint')}
-        okText={t('prod.cancelRun')}
-        loading={cancel.isPending}
-        onOk={onCancel}
-        onClose={() => setCancelling(false)}
-      />
+      <DraftEditorDialogs editor={editor} no={run?.runNo} postTitle={t('prod.postTitle')} postHint={t('prod.postHint')}
+        cancelText={t('prod.cancelRun')} cancelHint={t('prod.cancelRunHint')} />
     </>
   )
 }

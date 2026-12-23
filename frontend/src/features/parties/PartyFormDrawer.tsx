@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
-import { App, Button, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Switch } from 'antd'
+import { App, Col, Form, Input, InputNumber, Row, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../components/FormDrawer'
 import { STATE_OPTIONS } from '../../api/indianStates'
 import { GST_REGISTRATIONS, isCustomer, type Party, type PartyRequest, type PartyType } from '../../api/types'
 import { blankToUndefined, patterns, toUpper } from '../../api/validation'
-import { useDrawerSize } from '../../components/useDrawerSize'
 import { useSaveParty } from './api'
 
 const IFSC = /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/
@@ -23,7 +23,7 @@ const Section = ({ children }: { children: string }) => <div className="form-sec
 export default function PartyFormDrawer({ open, type, party, onClose }: Props) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(680)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<PartyRequest>()
   const save = useSaveParty()
   const registration = Form.useWatch('gstRegistration', form)
@@ -52,28 +52,15 @@ export default function PartyFormDrawer({ open, type, party, onClose }: Props) {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={party ? `${t(`party.edit.${type}`)} · ${party.code}` : t(`party.new.${type}`)}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={party ? `${t(`party.edit.${type}`)} · ${party.code}` : t(`party.new.${type}`)}
+      open={open} width={680} form={form} saving={save.isPending} onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish} onValuesChange={onValuesChange}>
         <Form.Item name="partyType" hidden>
           <Input />
@@ -244,10 +231,8 @@ export default function PartyFormDrawer({ open, type, party, onClose }: Props) {
         <Form.Item name="notes" label={t('party.notes')}>
           <Input.TextArea rows={2} maxLength={500} showCount />
         </Form.Item>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

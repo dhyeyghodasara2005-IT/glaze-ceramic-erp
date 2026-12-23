@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Button, Card, Col, Drawer, Form, Input, InputNumber, Row, Space, Switch, Table, Tag, TimePicker, type TableColumnsType } from 'antd'
+import { App, Button, Card, Col, Form, Input, InputNumber, Row, Table, Tag, TimePicker, type TableColumnsType } from 'antd'
 import { ClockCircleOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -7,10 +7,10 @@ import PageHeader from '../../../components/PageHeader'
 import StatusTag from '../../../components/StatusTag'
 import EmptyState from '../../../components/EmptyState'
 import { FadeIn } from '../../../components/motion'
-import { useDrawerSize } from '../../../components/useDrawerSize'
 import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
 import { useAuth } from '../../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
 import { toUpper } from '../../../api/validation'
 import type { Shift, ShiftRequest } from '../../../api/types'
 import { useMasterList, useSaveMaster } from '../masterApi'
@@ -26,7 +26,7 @@ const toTime = (s: string) => dayjs(`2000-01-01T${s}`)
 function ShiftFormDrawer({ open, shift, onClose }: { open: boolean; shift?: Shift; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(440)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<ShiftForm>()
   const save = useSaveMaster<Shift, ShiftRequest>('shifts')
   const start = Form.useWatch('startTime', form)
@@ -48,26 +48,15 @@ function ShiftFormDrawer({ open, shift, onClose }: { open: boolean; shift?: Shif
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={shift ? `${t('shift.edit')} · ${shift.code}` : t('shift.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>{t('common.save')}</Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={shift ? `${t('shift.edit')} · ${shift.code}` : t('shift.new')} open={open} width={440} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={8}>
@@ -98,13 +87,11 @@ function ShiftFormDrawer({ open, shift, onClose }: { open: boolean; shift?: Shif
             </Form.Item>
           </Col>
           <Col xs={12}>
-            <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-              <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-            </Form.Item>
+            <ActiveField />
           </Col>
         </Row>
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }
 

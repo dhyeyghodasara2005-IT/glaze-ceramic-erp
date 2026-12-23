@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import { App, Button, Col, Drawer, Form, Input, Row, Space, Switch } from 'antd'
+import { App, Col, Form, Input, Row } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { useDrawerSize } from '../../components/useDrawerSize'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../components/FormDrawer'
 import type { Company, CompanyRequest } from '../../api/types'
 import { blankToUndefined, patterns, toUpper } from '../../api/validation'
 import { useSaveCompany } from './api'
@@ -16,8 +16,8 @@ interface Props {
 
 export default function CompanyFormDrawer({ open, company, onClose }: Props) {
   const { t } = useTranslation()
-  const drawerSize = useDrawerSize()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<CompanyRequest>()
   const save = useSaveCompany()
 
@@ -34,28 +34,15 @@ export default function CompanyFormDrawer({ open, company, onClose }: Props) {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={company ? t('company.edit') : t('company.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={company ? t('company.edit') : t('company.new')} open={open} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={24} sm={8}>
@@ -140,10 +127,8 @@ export default function CompanyFormDrawer({ open, company, onClose }: Props) {
             </Form.Item>
           </Col>
         </Row>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

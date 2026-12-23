@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import { App, Button, Drawer, Form, Input, Space, Switch } from 'antd'
+import { App, Form, Input } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { useDrawerSize } from '../../components/useDrawerSize'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../components/FormDrawer'
 import type { FgGodown, FgGodownRequest } from '../../api/types'
 import { toUpper } from '../../api/validation'
 import { useSaveFgGodown } from './fgApi'
@@ -19,7 +19,7 @@ export default function FgGodownDrawer({ open, plantId, godown, onClose, onSaved
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(440)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const save = useSaveFgGodown()
 
@@ -36,20 +36,14 @@ export default function FgGodownDrawer({ open, plantId, godown, onClose, onSaved
       onSaved?.(saved)
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
   return (
-    <Drawer open={open} onClose={onClose} size={drawerSize} destroyOnHidden
-      title={godown ? t('fg.editGodown') : t('fg.newGodown')}
-      extra={(
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>{t('common.save')}</Button>
-        </Space>
-      )}>
+    <FormDrawer title={godown ? t('fg.editGodown') : t('fg.newGodown')} open={open} width={440} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form<Values> form={form} layout="vertical" onFinish={onFinish}>
         <Form.Item name="code" label={t('common.code')} normalize={toUpper}
           rules={[required, { pattern: /^[A-Z0-9-]+$/, message: t('fg.codeRule') }]}>
@@ -59,11 +53,9 @@ export default function FgGodownDrawer({ open, plantId, godown, onClose, onSaved
           <Input maxLength={80} placeholder={t('fg.godownNameHint')} />
         </Form.Item>
         {godown && (
-          <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-            <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-          </Form.Item>
+          <ActiveField />
         )}
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

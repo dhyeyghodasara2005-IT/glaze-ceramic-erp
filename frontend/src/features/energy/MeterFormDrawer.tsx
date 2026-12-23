@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
-import { App, Button, Col, Drawer, Form, Input, InputNumber, Row, Segmented, Select, Space, Switch, Tag } from 'antd'
+import { App, Col, Form, Input, InputNumber, Row, Segmented, Select, Switch, Tag } from 'antd'
 import { BulbOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
-import { KIND_UNITS, METER_KINDS, type Machine, type Meter, type MeterKind, type MeterUnit, type ReadEvery } from '../../api/types'
+import { useErrorToast } from '../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../components/FormDrawer'
+import {
+  KIND_UNITS, METER_KINDS, type Machine, type Meter, type MeterKind, type MeterUnit, type ReadEvery,
+} from '../../api/types'
 import { patterns, toUpper } from '../../api/validation'
-import { useDrawerSize } from '../../components/useDrawerSize'
 import { useMasterList } from '../masters/masterApi'
 import { useSaveMeter } from './energyApi'
 
@@ -43,7 +45,7 @@ export default function MeterFormDrawer({ open, plantId, meter, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const size = useDrawerSize(560)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const save = useSaveMeter()
   const machines = useMasterList<Machine>('machines', open)
@@ -74,20 +76,15 @@ export default function MeterFormDrawer({ open, plantId, meter, onClose }: {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
   const units = kind ? KIND_UNITS[kind] : []
   return (
-    <Drawer open={open} onClose={onClose} size={size} destroyOnHidden title={meter ? t('energy.editMeter') : t('energy.newMeter')}
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>{t('common.save')}</Button>
-        </Space>
-      }>
+    <FormDrawer title={meter ? t('energy.editMeter') : t('energy.newMeter')} open={open} width={560} form={form} saving={save.isPending}
+      onClose={onClose}>
       {!meter && (
         <div className="pm-suggest">
           <div className="pm-suggest-head"><BulbOutlined /> {t('energy.presetsHead')}</div>
@@ -151,11 +148,9 @@ export default function MeterFormDrawer({ open, plantId, meter, onClose }: {
           </Col>
         </Row>
         {meter && (
-          <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-            <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-          </Form.Item>
+          <ActiveField />
         )}
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

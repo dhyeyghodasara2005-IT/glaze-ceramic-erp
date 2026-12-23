@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
-import { App, Button, Card, Drawer, Form, Input, Space, Switch, Table, type TableColumnsType } from 'antd'
+import { App, Button, Card, Form, Input, Table, type TableColumnsType } from 'antd'
 import { BgColorsOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
 import PageHeader from '../../../components/PageHeader'
 import StatusTag from '../../../components/StatusTag'
 import EmptyState from '../../../components/EmptyState'
 import { FadeIn } from '../../../components/motion'
-import { useDrawerSize } from '../../../components/useDrawerSize'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
 import { useAuth } from '../../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
 import { blankToUndefined, patterns, toUpper } from '../../../api/validation'
 import type { Finish, FinishRequest } from '../../../api/types'
 import { useMasterList, useSaveMaster } from '../masterApi'
@@ -18,7 +18,7 @@ import { useMasterList, useSaveMaster } from '../masterApi'
 function FinishFormDrawer({ open, finish, onClose }: { open: boolean; finish?: Finish; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(440)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<FinishRequest>()
   const save = useSaveMaster<Finish, FinishRequest>('finishes')
 
@@ -34,28 +34,15 @@ function FinishFormDrawer({ open, finish, onClose }: { open: boolean; finish?: F
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={finish ? t('finish.edit') : t('finish.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={finish ? t('finish.edit') : t('finish.new')} open={open} width={440} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Form.Item
           name="code"
@@ -68,11 +55,9 @@ function FinishFormDrawer({ open, finish, onClose }: { open: boolean; finish?: F
         <Form.Item name="name" label={t('common.name')} rules={[required]}>
           <Input maxLength={60} placeholder="Glossy" />
         </Form.Item>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }
 

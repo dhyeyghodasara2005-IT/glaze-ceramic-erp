@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, getJson } from '../../api/client'
 import type { WeatherShift, WeatherStatus } from '../../api/types'
 
 // Matches com.ceramicerp.weather.WeatherController: /api/weather/...
@@ -7,7 +7,7 @@ import type { WeatherShift, WeatherStatus } from '../../api/types'
 export function useWeatherStatus(plantId?: number) {
   return useQuery({
     queryKey: ['weather-status', plantId],
-    queryFn: async () => (await api.get<WeatherStatus>('/weather/status', { params: { plantId } })).data,
+    queryFn: () => getJson<WeatherStatus>('/weather/status', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -15,7 +15,7 @@ export function useWeatherStatus(plantId?: number) {
 export function useWeatherShifts(params: { plantId: number; from: string; to: string } | null) {
   return useQuery({
     queryKey: ['weather-shifts', params],
-    queryFn: async () => (await api.get<WeatherShift[]>('/weather/shifts', { params })).data,
+    queryFn: () => getJson<WeatherShift[]>('/weather/shifts', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })

@@ -1,27 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, cancelRecord, getJson, saveRecord } from '../../api/client'
 import type {
-  AvailableStock,
-  BodyBatch,
-  BodyBatchRequest,
-  BodyBatchStatus,
-  BodyBatchSummary,
-  BodyPrepOverview,
-  BodyRecipe,
-  ChargeWeights,
-  CurrentShift,
-  DischargeRequest,
-  DocStatus,
-  MachineLink,
-  MachineOption,
-  MaterialReach,
-  PageResponse,
-  Shift,
-  SprayRun,
-  SprayRunRequest,
-  SprayRunSummary,
-  StoreOption,
-  TraceTruck,
+  AvailableStock, BodyBatch, BodyBatchRequest, BodyBatchStatus, BodyBatchSummary, BodyPrepOverview, BodyRecipe,
+  ChargeWeights, CurrentShift, DischargeRequest, DocStatus, MachineLink, MachineOption, MaterialReach, PageResponse,
+  Shift, SprayRun, SprayRunRequest, SprayRunSummary, StoreOption, TraceTruck,
 } from '../../api/types'
 
 // Matches com.ceramicerp.production: /api/production/...
@@ -32,7 +14,7 @@ const LOOKUP_STALE = 60_000
 export function useCurrentShift() {
   return useQuery({
     queryKey: ['prod-lookup', 'current-shift'],
-    queryFn: async () => (await api.get<CurrentShift>('/production/lookups/current-shift')).data,
+    queryFn: () => getJson<CurrentShift>('/production/lookups/current-shift'),
     staleTime: 5 * 60_000,
   })
 }
@@ -40,7 +22,7 @@ export function useCurrentShift() {
 export function useProdShifts() {
   return useQuery({
     queryKey: ['prod-lookup', 'shifts'],
-    queryFn: async () => (await api.get<Shift[]>('/production/lookups/shifts')).data,
+    queryFn: () => getJson<Shift[]>('/production/lookups/shifts'),
     staleTime: LOOKUP_STALE,
   })
 }
@@ -48,7 +30,7 @@ export function useProdShifts() {
 export function useProdRecipes() {
   return useQuery({
     queryKey: ['prod-lookup', 'recipes'],
-    queryFn: async () => (await api.get<BodyRecipe[]>('/production/lookups/recipes')).data,
+    queryFn: () => getJson<BodyRecipe[]>('/production/lookups/recipes'),
     staleTime: LOOKUP_STALE,
   })
 }
@@ -56,7 +38,7 @@ export function useProdRecipes() {
 export function useProdMachines(plantId?: number) {
   return useQuery({
     queryKey: ['prod-lookup', 'machines', plantId],
-    queryFn: async () => (await api.get<MachineOption[]>('/production/lookups/machines', { params: { plantId } })).data,
+    queryFn: () => getJson<MachineOption[]>('/production/lookups/machines', { plantId }),
     staleTime: LOOKUP_STALE,
     enabled: plantId !== undefined,
   })
@@ -66,7 +48,7 @@ export function useProdMachines(plantId?: number) {
 export function useProdMachineLinks(plantId?: number) {
   return useQuery({
     queryKey: ['prod-lookup', 'machine-links', plantId],
-    queryFn: async () => (await api.get<MachineLink[]>('/production/lookups/machine-links', { params: { plantId } })).data,
+    queryFn: () => getJson<MachineLink[]>('/production/lookups/machine-links', { plantId }),
     staleTime: LOOKUP_STALE,
     enabled: plantId !== undefined,
   })
@@ -75,7 +57,7 @@ export function useProdMachineLinks(plantId?: number) {
 export function useProdMaterials() {
   return useQuery({
     queryKey: ['prod-lookup', 'materials'],
-    queryFn: async () => (await api.get<StoreOption[]>('/production/lookups/materials')).data,
+    queryFn: () => getJson<StoreOption[]>('/production/lookups/materials'),
     staleTime: LOOKUP_STALE,
   })
 }
@@ -83,7 +65,7 @@ export function useProdMaterials() {
 export function useProdGodowns(plantId?: number) {
   return useQuery({
     queryKey: ['prod-lookup', 'godowns', plantId],
-    queryFn: async () => (await api.get<StoreOption[]>('/production/lookups/godowns', { params: { plantId } })).data,
+    queryFn: () => getJson<StoreOption[]>('/production/lookups/godowns', { plantId }),
     staleTime: LOOKUP_STALE,
     enabled: plantId !== undefined,
   })
@@ -93,7 +75,7 @@ export function useProdGodowns(plantId?: number) {
 export function useProdStock(plantId?: number) {
   return useQuery({
     queryKey: ['prod-stock', plantId],
-    queryFn: async () => (await api.get<AvailableStock[]>('/production/lookups/stock', { params: { plantId } })).data,
+    queryFn: () => getJson<AvailableStock[]>('/production/lookups/stock', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -101,7 +83,7 @@ export function useProdStock(plantId?: number) {
 export function useBodyOverview(plantId?: number) {
   return useQuery({
     queryKey: ['body-overview', plantId],
-    queryFn: async () => (await api.get<BodyPrepOverview>('/production/body/overview', { params: { plantId } })).data,
+    queryFn: () => getJson<BodyPrepOverview>('/production/body/overview', { plantId }),
     enabled: plantId !== undefined,
     refetchInterval: 60_000, // the supervisor's screen stays current without touching it
   })
@@ -122,7 +104,7 @@ export interface BatchSearch {
 export function useBodyBatches(params: BatchSearch | null) {
   return useQuery({
     queryKey: ['body-batches', params],
-    queryFn: async () => (await api.get<PageResponse<BodyBatchSummary>>('/production/body-batches', { params })).data,
+    queryFn: () => getJson<PageResponse<BodyBatchSummary>>('/production/body-batches', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -131,7 +113,7 @@ export function useBodyBatches(params: BatchSearch | null) {
 export function useBodyBatch(id?: number) {
   return useQuery({
     queryKey: ['body-batch', id],
-    queryFn: async () => (await api.get<BodyBatch>(`/production/body-batches/${id}`)).data,
+    queryFn: () => getJson<BodyBatch>(`/production/body-batches/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -161,11 +143,8 @@ export function useProdMutation<V, R extends { id: number } | void>(cacheKey: st
 }
 
 export const useSaveBatch = () =>
-  useProdMutation('body-batch', async ({ id, body }: { id?: number; body: BodyBatchRequest }) =>
-    id
-      ? (await api.put<BodyBatch>(`/production/body-batches/${id}`, body)).data
-      : (await api.post<BodyBatch>('/production/body-batches', body)).data,
-  )
+  useProdMutation('body-batch', (form: { id?: number; body: BodyBatchRequest }) =>
+    saveRecord<BodyBatch>('/production/body-batches', form))
 
 /** Works out the weights to load; saves nothing, so it needs no refresh. */
 export const useChargeWeights = () =>
@@ -183,9 +162,8 @@ export const useDischargeBatch = () =>
   )
 
 export const useCancelBatch = () =>
-  useProdMutation('body-batch', async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<BodyBatch>(`/production/body-batches/${id}/cancel`, { reason })).data,
-  )
+  useProdMutation('body-batch', (cancelled: { id: number; reason: string }) =>
+    cancelRecord<BodyBatch>('/production/body-batches', cancelled))
 
 export const useDeleteBatch = () =>
   useProdMutation('body-batch', async (id: number) => {
@@ -207,7 +185,7 @@ export interface RunSearch {
 export function useSprayRuns(params: RunSearch | null) {
   return useQuery({
     queryKey: ['spray-runs', params],
-    queryFn: async () => (await api.get<PageResponse<SprayRunSummary>>('/production/spray-runs', { params })).data,
+    queryFn: () => getJson<PageResponse<SprayRunSummary>>('/production/spray-runs', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -216,7 +194,7 @@ export function useSprayRuns(params: RunSearch | null) {
 export function useSprayRun(id?: number) {
   return useQuery({
     queryKey: ['spray-run', id],
-    queryFn: async () => (await api.get<SprayRun>(`/production/spray-runs/${id}`)).data,
+    queryFn: () => getJson<SprayRun>(`/production/spray-runs/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -231,19 +209,15 @@ export function useAvailableBatches(plantId?: number) {
 }
 
 export const useSaveRun = () =>
-  useProdMutation('spray-run', async ({ id, body }: { id?: number; body: SprayRunRequest }) =>
-    id
-      ? (await api.put<SprayRun>(`/production/spray-runs/${id}`, body)).data
-      : (await api.post<SprayRun>('/production/spray-runs', body)).data,
-  )
+  useProdMutation('spray-run', (form: { id?: number; body: SprayRunRequest }) =>
+    saveRecord<SprayRun>('/production/spray-runs', form))
 
 export const usePostRun = () =>
   useProdMutation('spray-run', async (id: number) => (await api.post<SprayRun>(`/production/spray-runs/${id}/post`)).data)
 
 export const useCancelRun = () =>
-  useProdMutation('spray-run', async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<SprayRun>(`/production/spray-runs/${id}/cancel`, { reason })).data,
-  )
+  useProdMutation('spray-run', (cancelled: { id: number; reason: string }) =>
+    cancelRecord<SprayRun>('/production/spray-runs', cancelled))
 
 export const useDeleteRun = () =>
   useProdMutation('spray-run', async (id: number) => {
@@ -256,7 +230,7 @@ export const useDeleteRun = () =>
 export function useTrucks(kind: 'body-batches' | 'lots', id?: number) {
   return useQuery({
     queryKey: ['trace-trucks', kind, id],
-    queryFn: async () => (await api.get<TraceTruck[]>(`/production/trace/${kind}/${id}`)).data,
+    queryFn: () => getJson<TraceTruck[]>(`/production/trace/${kind}/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -265,7 +239,7 @@ export function useTrucks(kind: 'body-batches' | 'lots', id?: number) {
 export function useMaterialReach(lotId?: number, enabled = true) {
   return useQuery({
     queryKey: ['trace-reach', lotId],
-    queryFn: async () => (await api.get<MaterialReach>(`/production/trace/material-lots/${lotId}`)).data,
+    queryFn: () => getJson<MaterialReach>(`/production/trace/material-lots/${lotId}`),
     enabled: lotId !== undefined && enabled,
   })
 }

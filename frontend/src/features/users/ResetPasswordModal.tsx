@@ -1,6 +1,6 @@
 import { App, Form, Input, Modal } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
 import type { User } from '../../api/types'
 import { PASSWORD_MAX, PASSWORD_MIN } from '../../api/validation'
 import { useResetPassword } from './api'
@@ -8,6 +8,7 @@ import { useResetPassword } from './api'
 export default function ResetPasswordModal({ user, onClose }: { user?: User; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<{ newPassword: string }>()
   const reset = useResetPassword()
 
@@ -18,7 +19,7 @@ export default function ResetPasswordModal({ user, onClose }: { user?: User; onC
       message.success(t('user.resetDone'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 

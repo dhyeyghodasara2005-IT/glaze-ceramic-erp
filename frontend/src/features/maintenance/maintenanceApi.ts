@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, cancelRecord, getJson, saveRecord } from '../../api/client'
 import type {
-  Breakdown, BreakdownCloseRequest, BreakdownReportRequest, BreakdownStatus, BreakdownSummary, DowntimeResponse, DueStatus,
-  MachineRef, PageResponse, PmDoneRequest, PmOverview, PmTask, PmTaskRequest, PmTaskSummary, SpareOption, StoreOption,
+  Breakdown, BreakdownCloseRequest, BreakdownReportRequest, BreakdownStatus, BreakdownSummary, DowntimeResponse,
+  DueStatus, MachineRef, PageResponse, PmDoneRequest, PmOverview, PmTask, PmTaskRequest, PmTaskSummary, SpareOption,
+  StoreOption,
 } from '../../api/types'
 
 // Step 8a: /api/maintenance - the breakdown log and machine downtime
@@ -21,7 +22,7 @@ export interface BreakdownSearch {
 export function useBreakdowns(params: BreakdownSearch | null) {
   return useQuery({
     queryKey: ['breakdowns', params],
-    queryFn: async () => (await api.get<PageResponse<BreakdownSummary>>('/maintenance/breakdowns', { params })).data,
+    queryFn: () => getJson<PageResponse<BreakdownSummary>>('/maintenance/breakdowns', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
     // the "down for 1 h 20 m" of others' reports stays fresh
@@ -32,7 +33,7 @@ export function useBreakdowns(params: BreakdownSearch | null) {
 export function useBreakdown(id?: number) {
   return useQuery({
     queryKey: ['breakdown', id],
-    queryFn: async () => (await api.get<Breakdown>(`/maintenance/breakdowns/${id}`)).data,
+    queryFn: () => getJson<Breakdown>(`/maintenance/breakdowns/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -40,7 +41,7 @@ export function useBreakdown(id?: number) {
 export function useDowntime(params: { plantId: number; from: string; to: string } | null) {
   return useQuery({
     queryKey: ['downtime', params],
-    queryFn: async () => (await api.get<DowntimeResponse>('/maintenance/downtime', { params })).data,
+    queryFn: () => getJson<DowntimeResponse>('/maintenance/downtime', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
@@ -50,7 +51,7 @@ export function useDowntime(params: { plantId: number; from: string; to: string 
 export function useMaintenanceMachines(plantId?: number) {
   return useQuery({
     queryKey: ['maint-lookup', 'machines', plantId],
-    queryFn: async () => (await api.get<MachineRef[]>('/maintenance/lookups/machines', { params: { plantId } })).data,
+    queryFn: () => getJson<MachineRef[]>('/maintenance/lookups/machines', { plantId }),
     enabled: plantId !== undefined,
     staleTime: 5 * 60_000,
   })
@@ -59,7 +60,7 @@ export function useMaintenanceMachines(plantId?: number) {
 export function useSpares(enabled: boolean) {
   return useQuery({
     queryKey: ['maint-lookup', 'spares'],
-    queryFn: async () => (await api.get<SpareOption[]>('/maintenance/lookups/spares')).data,
+    queryFn: () => getJson<SpareOption[]>('/maintenance/lookups/spares'),
     enabled,
     staleTime: 5 * 60_000,
   })
@@ -68,7 +69,7 @@ export function useSpares(enabled: boolean) {
 export function useSpareGodowns(plantId?: number) {
   return useQuery({
     queryKey: ['maint-lookup', 'godowns', plantId],
-    queryFn: async () => (await api.get<StoreOption[]>('/maintenance/lookups/godowns', { params: { plantId } })).data,
+    queryFn: () => getJson<StoreOption[]>('/maintenance/lookups/godowns', { plantId }),
     enabled: plantId !== undefined,
     staleTime: 5 * 60_000,
   })
@@ -98,10 +99,8 @@ function useBreakdownMutation<V>(fn: (vars: V) => Promise<Breakdown>) {
 }
 
 export const useReportBreakdown = () =>
-  useBreakdownMutation(async ({ id, body }: { id?: number; body: BreakdownReportRequest }) =>
-    id ? (await api.put<Breakdown>(`/maintenance/breakdowns/${id}`, body)).data
-      : (await api.post<Breakdown>('/maintenance/breakdowns', body)).data,
-  )
+  useBreakdownMutation((form: { id?: number; body: BreakdownReportRequest }) =>
+    saveRecord<Breakdown>('/maintenance/breakdowns', form))
 
 export const useCloseBreakdown = () =>
   useBreakdownMutation(async ({ id, body }: { id: number; body: BreakdownCloseRequest }) =>
@@ -109,9 +108,8 @@ export const useCloseBreakdown = () =>
   )
 
 export const useCancelBreakdown = () =>
-  useBreakdownMutation(async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<Breakdown>(`/maintenance/breakdowns/${id}/cancel`, { reason })).data,
-  )
+  useBreakdownMutation((cancelled: { id: number; reason: string }) =>
+    cancelRecord<Breakdown>('/maintenance/breakdowns', cancelled))
 
 // ---- step 8b: preventive jobs ----
 
@@ -126,7 +124,7 @@ export interface PmSearch {
 export function usePmTasks(params: PmSearch | null) {
   return useQuery({
     queryKey: ['pm-tasks', params],
-    queryFn: async () => (await api.get<PmTaskSummary[]>('/maintenance/pm-tasks', { params })).data,
+    queryFn: () => getJson<PmTaskSummary[]>('/maintenance/pm-tasks', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -135,7 +133,7 @@ export function usePmTasks(params: PmSearch | null) {
 export function usePmTask(id?: number) {
   return useQuery({
     queryKey: ['pm-task', id],
-    queryFn: async () => (await api.get<PmTask>(`/maintenance/pm-tasks/${id}`)).data,
+    queryFn: () => getJson<PmTask>(`/maintenance/pm-tasks/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -143,7 +141,7 @@ export function usePmTask(id?: number) {
 export function usePmOverview(plantId?: number) {
   return useQuery({
     queryKey: ['pm-overview', plantId],
-    queryFn: async () => (await api.get<PmOverview>('/maintenance/pm-overview', { params: { plantId } })).data,
+    queryFn: () => getJson<PmOverview>('/maintenance/pm-overview', { plantId }),
     enabled: plantId !== undefined,
   })
 }

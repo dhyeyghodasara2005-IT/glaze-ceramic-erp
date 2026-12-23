@@ -2,8 +2,8 @@ import { App, Button, Popconfirm } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import EmptyState from '../../components/EmptyState'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import type { SiloStatus } from '../../api/types'
 import { qty } from '../store/format'
 import { useMarkSiloEmpty } from './pressApi'
@@ -16,6 +16,7 @@ import { dayClock, duration } from './time'
 export default function SiloCards({ silos, detailed = false }: { silos?: SiloStatus[]; detailed?: boolean }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can } = useAuth()
   const markEmpty = useMarkSiloEmpty()
   const canMark = can('BODY_PREP_ENTRY') || can('PRESS_ENTRY')
@@ -27,7 +28,7 @@ export default function SiloCards({ silos, detailed = false }: { silos?: SiloSta
       await markEmpty.mutateAsync(s.siloId)
       message.success(t('press.markedEmpty', { silo: s.code }))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

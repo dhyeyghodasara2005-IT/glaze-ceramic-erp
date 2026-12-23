@@ -1,8 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, getJson } from '../../api/client'
 import type {
-  GrnLabStatus, LabForm, LabMaterialRow, LabOverview, LabParameter, LabTest, LabTestRequest, LabTestSummary, LabSample,
-  LabVerdict, PageResponse,
+  GrnLabStatus, LabForm, LabMaterialRow, LabOverview, LabParameter, LabTest, LabTestRequest, LabTestSummary,
+  LabSample, LabVerdict, PageResponse,
 } from '../../api/types'
 
 // Step 8d: /api/lab - raw material tested when it arrives
@@ -10,14 +10,14 @@ import type {
 export function useLabMaterials() {
   return useQuery({
     queryKey: ['lab-materials'],
-    queryFn: async () => (await api.get<LabMaterialRow[]>('/lab/materials')).data,
+    queryFn: () => getJson<LabMaterialRow[]>('/lab/materials'),
   })
 }
 
 export function useLabParameters(materialId?: number) {
   return useQuery({
     queryKey: ['lab-parameters', materialId],
-    queryFn: async () => (await api.get<LabParameter[]>(`/lab/materials/${materialId}/parameters`)).data,
+    queryFn: () => getJson<LabParameter[]>(`/lab/materials/${materialId}/parameters`),
     enabled: materialId !== undefined,
   })
 }
@@ -45,7 +45,7 @@ export function useSaveLabParameters() {
 export function useLabWaiting(plantId?: number) {
   return useQuery({
     queryKey: ['lab-waiting', plantId],
-    queryFn: async () => (await api.get<LabSample[]>('/lab/waiting', { params: { plantId } })).data,
+    queryFn: () => getJson<LabSample[]>('/lab/waiting', { plantId }),
     enabled: plantId !== undefined,
     // trucks arrive while the page is open
     refetchInterval: 60_000,
@@ -55,7 +55,7 @@ export function useLabWaiting(plantId?: number) {
 export function useLabOverview(plantId?: number) {
   return useQuery({
     queryKey: ['lab-overview', plantId],
-    queryFn: async () => (await api.get<LabOverview>('/lab/overview', { params: { plantId } })).data,
+    queryFn: () => getJson<LabOverview>('/lab/overview', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -71,7 +71,7 @@ export interface LabSearch {
 export function useLabTests(params: LabSearch | null) {
   return useQuery({
     queryKey: ['lab-tests', params],
-    queryFn: async () => (await api.get<PageResponse<LabTestSummary>>('/lab/tests', { params })).data,
+    queryFn: () => getJson<PageResponse<LabTestSummary>>('/lab/tests', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -89,7 +89,7 @@ export function useLabForm(sample?: { documentId: number; materialId: number }) 
 export function useGrnLabStatus(documentId?: number, enabled = true) {
   return useQuery({
     queryKey: ['lab-grn', documentId],
-    queryFn: async () => (await api.get<GrnLabStatus[]>(`/lab/grn/${documentId}`)).data,
+    queryFn: () => getJson<GrnLabStatus[]>(`/lab/grn/${documentId}`),
     enabled: documentId !== undefined && enabled,
   })
 }

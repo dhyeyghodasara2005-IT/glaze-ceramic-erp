@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Button, Card, Col, Drawer, Form, Input, Row, Space, Switch, Table, type TableColumnsType } from 'antd'
+import { App, Button, Card, Col, Form, Input, Row, Table, type TableColumnsType } from 'antd'
 import { EditOutlined, HomeOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../components/PageHeader'
 import StatusTag from '../../components/StatusTag'
 import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
-import { useDrawerSize } from '../../components/useDrawerSize'
 import { useOpenFromUrl } from '../../components/useOpenFromUrl'
+import { useErrorToast } from '../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../components/FormDrawer'
 import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
 import { patterns, toUpper } from '../../api/validation'
 import type { StoreLocation, StoreLocationRequest } from '../../api/types'
 import { useGodowns, useSaveGodown } from './api'
@@ -23,7 +23,7 @@ function GodownFormDrawer({ open, plantId, godown, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(440)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<StoreLocationRequest>()
   const save = useSaveGodown()
 
@@ -40,28 +40,15 @@ function GodownFormDrawer({ open, plantId, godown, onClose }: {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={godown ? `${t('store.editGodown')} · ${godown.code}` : t('store.newGodown')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={godown ? `${t('store.editGodown')} · ${godown.code}` : t('store.newGodown')} open={open} width={440} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={10}>
@@ -76,11 +63,9 @@ function GodownFormDrawer({ open, plantId, godown, onClose }: {
             </Form.Item>
           </Col>
         </Row>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }
 

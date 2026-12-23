@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
-import { App, AutoComplete, Button, Col, DatePicker, Drawer, Form, Input, InputNumber, Row, Segmented, Select, Space, Switch } from 'antd'
+import { App, AutoComplete, Col, DatePicker, Form, Input, Row, Segmented, Select, Switch } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import FormDrawer from '../../components/FormDrawer'
+import NumberInput from '../../components/NumberInput'
 import { DEPARTMENTS, type Department, type PunchMethod, type Worker } from '../../api/types'
 import { patterns, toUpper } from '../../api/validation'
-import { useDrawerSize } from '../../components/useDrawerSize'
 import { useContractors, useSaveWorker } from './labourApi'
 
 interface Values {
@@ -35,7 +36,7 @@ export default function WorkerFormDrawer({ open, plantId, worker, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const size = useDrawerSize(560)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const save = useSaveWorker()
   const contractors = useContractors(open)
@@ -64,7 +65,7 @@ export default function WorkerFormDrawer({ open, plantId, worker, onClose }: {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -75,13 +76,8 @@ export default function WorkerFormDrawer({ open, plantId, worker, onClose }: {
     options.push({ value: worker.contractor.id, label: `${worker.contractor.name} · ${worker.contractor.code}` })
   }
   return (
-    <Drawer open={open} onClose={onClose} size={size} destroyOnHidden title={worker ? t('labour.editWorker') : t('labour.newWorker')}
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>{t('common.save')}</Button>
-        </Space>
-      }>
+    <FormDrawer title={worker ? t('labour.editWorker') : t('labour.newWorker')} open={open} width={560} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form<Values> form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={24} sm={14}>
@@ -130,12 +126,12 @@ export default function WorkerFormDrawer({ open, plantId, worker, onClose }: {
           )}
           <Col xs={12}>
             <Form.Item name="dayRate" label={t('labour.dayRate')}>
-              <InputNumber<number> min={0} precision={2} prefix="₹" style={{ width: '100%' }} inputMode="decimal" />
+              <NumberInput precision={2} prefix="₹" />
             </Form.Item>
           </Col>
           <Col xs={12}>
             <Form.Item name="otRate" label={t('labour.otRate')}>
-              <InputNumber<number> min={0} precision={2} prefix="₹" style={{ width: '100%' }} inputMode="decimal" />
+              <NumberInput precision={2} prefix="₹" />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
@@ -155,6 +151,6 @@ export default function WorkerFormDrawer({ open, plantId, worker, onClose }: {
           </Form.Item>
         )}
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

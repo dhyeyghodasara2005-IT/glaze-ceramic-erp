@@ -3,9 +3,9 @@ import { AppstoreOutlined, BuildOutlined, DatabaseOutlined, FallOutlined, PlusOu
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../components/PageHeader'
-import CountUp from '../../components/CountUp'
 import EmptyState from '../../components/EmptyState'
-import { FadeIn, Stagger, StaggerItem } from '../../components/motion'
+import { FadeIn } from '../../components/motion'
+import StatTiles, { type StatTile } from '../../components/StatTiles'
 import { useAuth } from '../../auth/AuthContext'
 import NoPlant from '../store/NoPlant'
 import { shortDate } from '../store/format'
@@ -32,7 +32,7 @@ export default function PressPage() {
     : currentPlant.name
   const lossPct = data && data.today.pressed > 0 ? (data.today.rejects * 100) / data.today.pressed : undefined
 
-  const tiles = [
+  const tiles: StatTile[] = [
     { key: 'pressed', icon: <BuildOutlined />, label: t('press.pressedToday'), value: data?.today.pressed,
       sub: data && t('press.entriesToday', { count: data.today.entries }), tint: ['#FBF3EE', '#A84A23'] },
     { key: 'good', icon: <AppstoreOutlined />, label: t('press.goodToday'), value: data?.today.good,
@@ -48,22 +48,7 @@ export default function PressPage() {
           <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/production/press-entries/new')}>{t('press.shiftEntry')}</Button>
         )} />
 
-      <Stagger className="stat-grid">
-        {tiles.map((tile) => (
-          <StaggerItem key={tile.key}>
-            <div className="stat-card">
-              <span className="stat-icon" style={{ background: tile.tint[0], color: tile.tint[1] }}>{tile.icon}</span>
-              <span style={{ minWidth: 0 }}>
-                <div className="stat-value">
-                  {tile.value === undefined ? '–' : <CountUp value={tile.value} />}
-                </div>
-                <div className="stat-label">{tile.label}</div>
-                {tile.sub && <div className="cell-sub">{tile.sub}</div>}
-              </span>
-            </div>
-          </StaggerItem>
-        ))}
-      </Stagger>
+      <StatTiles tiles={tiles} />
 
       <FadeIn delay={0.12}>
         <h2 className="section-title"><BuildOutlined style={{ color: 'var(--brand-600)' }} /> {t('press.lines')}</h2>

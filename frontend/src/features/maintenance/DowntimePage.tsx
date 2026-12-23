@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import dayjs from 'dayjs'
 import PageHeader from '../../components/PageHeader'
 import { FadeIn, Stagger, StaggerItem } from '../../components/motion'
+import { rangeOf } from '../../components/reportPeriod'
 import { useAuth } from '../../auth/AuthContext'
 import type { DowntimeResponse } from '../../api/types'
 import NoPlant from '../store/NoPlant'
@@ -15,14 +16,6 @@ import { minutesText } from './maintenanceParts'
 import BreakdownDrawer from './BreakdownDrawer'
 
 type Period = 'week' | 'month30' | 'thisMonth' | 'quarter'
-
-function rangeOf(period: Period) {
-  const today = dayjs()
-  const from = period === 'week' ? today.subtract(6, 'day')
-    : period === 'month30' ? today.subtract(29, 'day')
-      : period === 'thisMonth' ? today.startOf('month') : today.subtract(89, 'day')
-  return { from: from.format('YYYY-MM-DD'), to: today.format('YYYY-MM-DD') }
-}
 
 type Row = DowntimeResponse['machines'][number]
 

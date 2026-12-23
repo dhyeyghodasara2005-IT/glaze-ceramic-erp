@@ -3,15 +3,15 @@ import { Alert, App, Button, Card, Popconfirm, Space, Spin, Table, Tag, type Tab
 import { ArrowLeftOutlined, NodeIndexOutlined, PlusOutlined, StopOutlined, TagsOutlined } from '@ant-design/icons'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import TrucksUsed from './TrucksUsed'
 import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import type { LineEntrySummary, LineStage, LotCheck, PackEntrySummary, PackedBatch, PressEntrySummary } from '../../api/types'
 import DocStatusTag from '../store/DocStatusTag'
 import { dateTime, qty, shortDate } from '../store/format'
+import TrucksUsed from './TrucksUsed'
 import { PACK_PATH } from './finishApi'
 import { LINE_PATHS } from './lineApi'
 import GradeSplit from './GradeSplit'
@@ -29,6 +29,7 @@ export default function LotPage() {
   const { id } = useParams()
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const navigate = useNavigate()
   const location = useLocation()
   const { can } = useAuth()
@@ -64,7 +65,7 @@ export default function LotPage() {
       await close.mutateAsync(lot.id)
       message.success(t('press.closedOk', { no: lot.lotNo }))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
   const onCancel = async (reason: string) => {
@@ -73,7 +74,7 @@ export default function LotPage() {
       message.success(t('store.cancelOk', { no: lot.lotNo }))
       setCancelling(false)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -267,7 +268,6 @@ export default function LotPage() {
       )}
 
       {stageTable('POLISH')}
-
 
       {lot.packEntries.length > 0 && (
         <FadeIn delay={0.13}>

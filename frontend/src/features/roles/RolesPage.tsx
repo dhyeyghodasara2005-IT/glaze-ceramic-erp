@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react'
-import { useOpenFromUrl } from '../../components/useOpenFromUrl'
 import { App, Button, Card, Popconfirm, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd'
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import { useOpenFromUrl } from '../../components/useOpenFromUrl'
 import PageHeader from '../../components/PageHeader'
 import { FadeIn } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import type { Role } from '../../api/types'
 import { useDeleteRole, useRoles } from './api'
 import RoleFormDrawer from './RoleFormDrawer'
@@ -14,6 +14,7 @@ import RoleFormDrawer from './RoleFormDrawer'
 export default function RolesPage() {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can } = useAuth()
   const canManage = can('ROLE_MANAGE')
   const { data, isLoading } = useRoles()
@@ -28,7 +29,7 @@ export default function RolesPage() {
       await deleteRole.mutateAsync(role.id)
       message.success(t('role.deleted'))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

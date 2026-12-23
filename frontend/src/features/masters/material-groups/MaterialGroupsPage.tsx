@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Button, Card, Drawer, Form, Input, Space, Switch, Table, type TableColumnsType } from 'antd'
+import { App, Button, Card, Form, Input, Table, type TableColumnsType } from 'antd'
 import { EditOutlined, FolderOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../../components/PageHeader'
 import StatusTag from '../../../components/StatusTag'
 import EmptyState from '../../../components/EmptyState'
 import { FadeIn } from '../../../components/motion'
-import { useDrawerSize } from '../../../components/useDrawerSize'
 import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
 import { useAuth } from '../../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
 import { blankToUndefined, patterns, toUpper } from '../../../api/validation'
 import type { MaterialGroup, MaterialGroupRequest } from '../../../api/types'
 import { useMasterList, useSaveMaster } from '../masterApi'
@@ -17,7 +17,7 @@ import { useMasterList, useSaveMaster } from '../masterApi'
 function GroupFormDrawer({ open, group, onClose }: { open: boolean; group?: MaterialGroup; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(440)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<MaterialGroupRequest>()
   const save = useSaveMaster<MaterialGroup, MaterialGroupRequest>('material-groups')
 
@@ -33,28 +33,15 @@ function GroupFormDrawer({ open, group, onClose }: { open: boolean; group?: Mate
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={group ? t('materialGroup.edit') : t('materialGroup.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={group ? t('materialGroup.edit') : t('materialGroup.new')} open={open} width={440} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Form.Item name="code" label={t('common.code')} normalize={toUpper}
           rules={[required, { pattern: patterns.code, message: t('company.invalidCode') }]}>
@@ -63,11 +50,9 @@ function GroupFormDrawer({ open, group, onClose }: { open: boolean; group?: Mate
         <Form.Item name="name" label={t('common.name')} rules={[required]}>
           <Input maxLength={80} placeholder="Glaze, engobe & frit" />
         </Form.Item>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }
 

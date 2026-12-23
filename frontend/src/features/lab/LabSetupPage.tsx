@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import { type ParameterLine, useLabMaterials, useLabParameters, useSaveLabParameters } from './labApi'
 
 /** Tests usual for each kind of raw material in a tile plant: one tap adds the ones not there yet. No ranges: the plant sets its own. */
@@ -28,6 +28,7 @@ const PRESETS: Record<string, { code: string; unit: string }[]> = {
 export default function LabSetupPage() {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can } = useAuth()
   const canManage = can('MASTER_MANAGE')
   const materials = useLabMaterials()
@@ -63,7 +64,7 @@ export default function LabSetupPage() {
       await save.mutateAsync({ materialId, parameters: lines.map((l) => ({ ...l, code: l.code.trim().toUpperCase(), name: l.name.trim(), unit: l.unit?.trim() || undefined })) })
       message.success(t('common.saved'))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

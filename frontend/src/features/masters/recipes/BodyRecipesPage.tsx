@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Button, Card, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Switch, Table, type TableColumnsType } from 'antd'
+import { App, Button, Card, Col, Form, Input, InputNumber, Row, Select, Switch, Table, type TableColumnsType } from 'antd'
 import { EditOutlined, ExperimentOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../../components/PageHeader'
 import StatusTag from '../../../components/StatusTag'
 import EmptyState from '../../../components/EmptyState'
 import { FadeIn } from '../../../components/motion'
-import { useDrawerSize } from '../../../components/useDrawerSize'
 import { useDebounced } from '../../../components/useDebounced'
 import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer from '../../../components/FormDrawer'
 import { useAuth } from '../../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
 import { patterns, toUpper } from '../../../api/validation'
 import type { BodyRecipe, BodyRecipeRequest } from '../../../api/types'
 import { useMasterList, useSaveMaster } from '../masterApi'
@@ -40,7 +40,7 @@ function useMaterialPicks(search: string, known: MaterialPick[]) {
 function RecipeFormDrawer({ open, recipe, onClose }: { open: boolean; recipe?: BodyRecipe; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(620)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<BodyRecipeRequest>()
   const save = useSaveMaster<BodyRecipe, BodyRecipeRequest>('body-recipes')
   const [search, setSearch] = useState('')
@@ -69,26 +69,15 @@ function RecipeFormDrawer({ open, recipe, onClose }: { open: boolean; recipe?: B
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={recipe ? `${t('recipe.edit')} · ${recipe.code}` : t('recipe.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>{t('common.save')}</Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={recipe ? `${t('recipe.edit')} · ${recipe.code}` : t('recipe.new')} open={open} width={620} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={10}>
@@ -156,7 +145,7 @@ function RecipeFormDrawer({ open, recipe, onClose }: { open: boolean; recipe?: B
           <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
         </Form.Item>
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }
 

@@ -54,3 +54,19 @@ api.interceptors.response.use(
     return Promise.reject(error)
   },
 )
+
+// ---- the requests nearly every screen makes ----
+
+export async function getJson<T>(url: string, params?: object | null): Promise<T> {
+  return (await api.get<T>(url, params ? { params } : undefined)).data
+}
+
+/** Saves a form: PUT to change the record with this id, POST to make a new one. */
+export async function saveRecord<T>(path: string, { id, body }: { id?: number; body: unknown }): Promise<T> {
+  return (id ? await api.put<T>(`${path}/${id}`, body) : await api.post<T>(path, body)).data
+}
+
+/** Cancels a record that counts, with the reason. It stays for the record. */
+export async function cancelRecord<T>(path: string, { id, reason }: { id: number; reason: string }): Promise<T> {
+  return (await api.post<T>(`${path}/${id}/cancel`, { reason })).data
+}

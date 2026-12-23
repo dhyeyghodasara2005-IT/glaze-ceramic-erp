@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, getJson, saveRecord } from '../../api/client'
 import type { PermissionInfo, Role, RoleRequest } from '../../api/types'
 
 const KEY = ['roles']
@@ -7,7 +7,7 @@ const KEY = ['roles']
 export function useRoles(enabled = true) {
   return useQuery({
     queryKey: KEY,
-    queryFn: async () => (await api.get<Role[]>('/roles')).data,
+    queryFn: () => getJson<Role[]>('/roles'),
     enabled,
   })
 }
@@ -15,7 +15,7 @@ export function useRoles(enabled = true) {
 export function usePermissions(enabled = true) {
   return useQuery({
     queryKey: ['permissions'],
-    queryFn: async () => (await api.get<PermissionInfo[]>('/permissions')).data,
+    queryFn: () => getJson<PermissionInfo[]>('/permissions'),
     staleTime: Infinity, // the list only changes when the backend is updated
     enabled,
   })
@@ -24,8 +24,7 @@ export function usePermissions(enabled = true) {
 export function useSaveRole() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, body }: { id?: number; body: RoleRequest }) =>
-      id ? (await api.put<Role>(`/roles/${id}`, body)).data : (await api.post<Role>('/roles', body)).data,
+    mutationFn: (form: { id?: number; body: RoleRequest }) => saveRecord<Role>('/roles', form),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: KEY })
       queryClient.invalidateQueries({ queryKey: ['users'] })

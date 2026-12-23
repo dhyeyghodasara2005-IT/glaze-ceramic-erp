@@ -1,27 +1,30 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, App, AutoComplete, Button, Col, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Spin } from 'antd'
-import { ArrowLeftOutlined, CheckCircleOutlined, DeleteOutlined, GoldOutlined, MinusCircleOutlined, PlusOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, AutoComplete, Button, Col, Form, Input, Row, Select, Space } from 'antd'
+import { GoldOutlined, MinusCircleOutlined, PlusOutlined } from '@ant-design/icons'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
-import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
-import type { LotSummary, PackEntry, PackEntryRequest, PillarOption } from '../../api/types'
 import { useDebounced } from '../../components/useDebounced'
+import LineCell from '../../components/LineCell'
+import NumberInput from '../../components/NumberInput'
+import { useAuth } from '../../auth/AuthContext'
+import type { LotSummary, PackEntryRequest, PillarOption } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import DocStatusTag from '../store/DocStatusTag'
-import { dateTime, qty, shortDate } from '../store/format'
-import { useCurrentShift, useProdMachineLinks, useProdMachines, useProdShifts } from './api'
+import { qty, shortDate } from '../store/format'
 import { pickMachine } from '../masters/machines/layout'
+import { DocumentPlaceholder, DocumentStatusAlerts, DraftEditorButtons, DraftEditorDialogs } from '../documents/DraftEditorParts'
+import { useDraftEditor } from '../documents/useDraftEditor'
+import { useProdMachineLinks, useProdMachines } from './api'
 import {
-  PACK_PATH, useCancelPackEntry, useDeletePackEntry, useFinishingOverview, useGradeOptions, usePackCodes, usePackEntry,
-  usePillarOptions, usePostPackEntry, usePutAway, useSavePackEntry,
+  PACK_PATH, useCancelPackEntry, useDeletePackEntry, useFinishingOverview, useGradeOptions, usePackCodes,
+  usePackEntry, usePillarOptions, usePostPackEntry, usePutAway, useSavePackEntry,
 } from './finishApi'
 import { useSelectableLots } from './pressApi'
-import ReasonModal from './ReasonModal'
+import ShiftFields from './ShiftFields'
+import { useStartInCurrentShift } from './useStartInCurrentShift'
 
 interface RowValues {
   gradeId?: number
@@ -38,16 +41,6 @@ const CODE = /^[A-Z0-9][A-Z0-9./-]{0,9}$/
 /** " a 3" -> "A3" while typing */
 const tidy = (v?: string) => v?.toUpperCase().replace(/\s+/g, '')
 const n = (v: number) => v.toLocaleString('en-IN')
-
-/** On a narrow screen each row is a small card: the label shows above every field. */
-function Cell({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={className}>
-      <span className="line-label">{label}</span>
-      {children}
-    </div>
-  )
-}
 
 /**
  * Step 6a: the suggested pillars for one row of boxes, as one-tap chips. While the supervisor hasn't chosen a pillar
@@ -115,21 +108,15 @@ export default function PackEntryPage() {
 
 function PackEditor({ entryId }: { entryId?: number }) {
   const { t } = useTranslation()
-  const { message } = App.useApp()
-  const navigate = useNavigate()
-  const location = useLocation()
   const [params] = useSearchParams()
   const { can, currentPlant } = useAuth()
   const isNew = entryId === undefined
-  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate(PACK_PATH))
 
   const entryQuery = usePackEntry(entryId)
   const entry = entryQuery.data
   const plantId = entry?.plantId ?? currentPlant?.id
   const editable = can('PACKING_ENTRY') && (isNew || entry?.status === 'DRAFT')
 
-  const current = useCurrentShift()
-  const shifts = useProdShifts()
   const machines = useProdMachines(plantId)
   const links = useProdMachineLinks(editable ? plantId : undefined)
   const grades = useGradeOptions()
@@ -137,12 +124,6 @@ function PackEditor({ entryId }: { entryId?: number }) {
   const finishing = useFinishingOverview(editable ? plantId : undefined)
   const pillars = usePillarOptions(editable ? plantId : undefined)
 
-  const save = useSavePackEntry()
-  const post = usePostPackEntry()
-  const cancel = useCancelPackEntry()
-  const remove = useDeletePackEntry()
-  const [confirmPost, setConfirmPost] = useState(false)
-  const [cancelling, setCancelling] = useState(false)
   // rows (by their list key) whose pillar the supervisor chose: suggestions no longer change them
   const [chosenByHand, setChosenByHand] = useState<Set<number>>(new Set())
   const markChosen = (key: number) => setChosenByHand((s) => (s.has(key) ? s : new Set(s).add(key)))
@@ -163,6 +144,7 @@ function PackEditor({ entryId }: { entryId?: number }) {
   const waiting = finishing.data?.lots.find((l) => l.lot.id === lotId)?.flow.waitingSort
   const topGrade = grades.data?.[0]
 
+  useStartInCurrentShift(form, isNew)
   useEffect(() => {
     if (entry) {
       form.setFieldsValue({
@@ -173,17 +155,13 @@ function PackEditor({ entryId }: { entryId?: number }) {
     }
   }, [entry, form])
 
-  // New entry: the lot from ?lot=, today's shift, the only sorting line, and a first row in the best grade.
+  // New entry: the lot from ?lot=, and a first row in the best grade.
   useEffect(() => {
     if (!isNew) return
     const fromUrl = Number(params.get('lot'))
     if (fromUrl && !form.getFieldValue('lotId')) form.setFieldValue('lotId', fromUrl)
-    if (current.data) {
-      if (!form.isFieldTouched('prodDate')) form.setFieldValue('prodDate', dayjs(current.data.prodDate))
-      if (!form.isFieldTouched('shiftId') && current.data.shiftId) form.setFieldValue('shiftId', current.data.shiftId)
-    }
     if (topGrade && !form.getFieldValue('lines')?.length) form.setFieldValue('lines', [{ gradeId: topGrade.id }])
-  }, [isNew, params, current.data, topGrade, form])
+  }, [isNew, params, topGrade, form])
 
   // New entry: the sorting line after the lot's printer in the layout (or the plant's only one), until picked.
   const lotMachineId = lot?.printerId
@@ -237,13 +215,7 @@ function PackEditor({ entryId }: { entryId?: number }) {
 
   const codeOptions = (list?: string[]) => (list ?? []).map((c) => ({ value: c }))
 
-  async function saveDraft(): Promise<PackEntry | undefined> {
-    let v: FormValues
-    try {
-      v = await form.validateFields()
-    } catch {
-      return undefined
-    }
+  function toBody(v: FormValues): PackEntryRequest | undefined {
     // the same grade + shade + caliber twice: show it on the second row, like the server would refuse it
     const seen = new Set<string>()
     for (const [i, r] of v.lines.entries()) {
@@ -254,72 +226,34 @@ function PackEditor({ entryId }: { entryId?: number }) {
       }
       seen.add(key)
     }
-    try {
-      return await save.mutateAsync({
-        id: entryId,
-        body: {
-          plantId: plantId!,
-          lotId: v.lotId,
-          prodDate: v.prodDate.format('YYYY-MM-DD'),
-          shiftId: v.shiftId,
-          machineId: v.machineId,
-          broken: v.broken ?? 0,
-          lines: v.lines.map((r) => ({ gradeId: r.gradeId!, shade: r.shade!, caliber: r.caliber!, boxes: r.boxes!, pillarId: r.pillarId! })),
-          remarks: v.remarks?.trim() || undefined,
-        },
-      })
-    } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
-      return undefined
+    return {
+      plantId: plantId!,
+      lotId: v.lotId,
+      prodDate: v.prodDate.format('YYYY-MM-DD'),
+      shiftId: v.shiftId,
+      machineId: v.machineId,
+      broken: v.broken ?? 0,
+      lines: v.lines.map((r) => ({ gradeId: r.gradeId!, shade: r.shade!, caliber: r.caliber!, boxes: r.boxes!, pillarId: r.pillarId! })),
+      remarks: v.remarks?.trim() || undefined,
     }
   }
 
-  const onSave = async () => {
-    const saved = await saveDraft()
-    if (!saved) return
-    message.success(t('common.saved'))
-    if (isNew) navigate(`${PACK_PATH}/${saved.id}`, { replace: true })
-  }
-
-  const onPostConfirmed = async () => {
-    const saved = await saveDraft()
-    if (!saved) {
-      setConfirmPost(false)
-      return
-    }
-    try {
-      const done = await post.mutateAsync(saved.id)
-      message.success(t('store.postedOk', { no: done.entryNo }))
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-    setConfirmPost(false)
-    if (isNew) navigate(`${PACK_PATH}/${saved.id}`, { replace: true })
-  }
-
-  const onDelete = async () => {
-    try {
-      await remove.mutateAsync(entryId!)
-      message.success(t('store.deleted'))
-      navigate(PACK_PATH)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
-
-  const onCancel = async (reason: string) => {
-    try {
-      await cancel.mutateAsync({ id: entryId!, reason })
-      message.success(t('store.cancelOk', { no: entry?.entryNo }))
-      setCancelling(false)
-    } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
-    }
-  }
+  const editor = useDraftEditor({
+    id: entryId,
+    base: PACK_PATH,
+    form,
+    current: entry,
+    numberOf: (d) => d.entryNo,
+    toBody,
+    save: useSavePackEntry(),
+    post: usePostPackEntry(),
+    closeOnSaveError: true,
+    remove: useDeletePackEntry(),
+    cancel: useCancelPackEntry(),
+  })
 
   if (isNew && !currentPlant) return <NoPlant />
-  if (entryQuery.isLoading) return <div className="center-block"><Spin size="large" /></div>
-  if (!isNew && !entry) return <div className="panel"><EmptyState title={t('store.notFound')} action={<Link to={PACK_PATH}>{t('common.back')}</Link>} /></div>
+  if (entryQuery.isLoading || (!isNew && !entry)) return <DocumentPlaceholder loading={entryQuery.isLoading} base={PACK_PATH} />
 
   const required = { required: true, message: t('common.required') }
   const codeRules = [required, { pattern: CODE, message: t('finishing.codeInvalid') }]
@@ -339,45 +273,15 @@ function PackEditor({ entryId }: { entryId?: number }) {
         )}
         icon={<GoldOutlined />}
         extra={(
-          <Space wrap>
-            <Button icon={<ArrowLeftOutlined />} onClick={goBack}>{t('common.back')}</Button>
-            {editable && !isNew && (
-              <Popconfirm title={t('store.deleteTitle')} okText={t('common.delete')} cancelText={t('common.cancel')}
-                okButtonProps={{ danger: true }} onConfirm={onDelete}>
-                <Button danger icon={<DeleteOutlined />} loading={remove.isPending}>{t('store.deleteDraft')}</Button>
-              </Popconfirm>
-            )}
-            {editable && <Button icon={<SaveOutlined />} loading={save.isPending && !confirmPost} onClick={onSave}>{t('store.saveDraft')}</Button>}
-            {editable && (
-              <Button type="primary" icon={<CheckCircleOutlined />} disabled={save.isPending || post.isPending}
-                onClick={async () => {
-                  try {
-                    await form.validateFields()
-                    setConfirmPost(true)
-                  } catch {
-                    /* shown under the fields */
-                  }
-                }}>
-                {t('store.post')}
-              </Button>
-            )}
-            {entry?.status === 'POSTED' && can('PRODUCTION_CANCEL') && (
-              <Button danger icon={<StopOutlined />} onClick={() => setCancelling(true)}>{t('finishing.cancelEntry')}</Button>
-            )}
-          </Space>
+          <DraftEditorButtons editor={editor} editable={editable} cancelText={t('finishing.cancelEntry')}
+            canCancel={entry?.status === 'POSTED' && can('PRODUCTION_CANCEL')} />
         )}
       />
 
       <FadeIn delay={0.04}>
         {noMachine && <Alert className="doc-alert" type="warning" showIcon title={t('prod.noMachines', { type: t('finishing.sortingLine') })} />}
         {noPillars && <Alert className="doc-alert" type="warning" showIcon title={t('fg.noPillarsForPack')} />}
-        {entry?.status === 'POSTED' && (
-          <Alert className="doc-alert" type="success" showIcon title={t('store.postedInfo', { by: entry.postedBy, at: dateTime(entry.postedAt) })} />
-        )}
-        {entry?.status === 'CANCELLED' && (
-          <Alert className="doc-alert" type="error" showIcon
-            title={t('store.cancelledInfo', { by: entry.cancelledBy, at: dateTime(entry.cancelledAt), reason: entry.cancelReason })} />
-        )}
+        <DocumentStatusAlerts doc={entry} />
       </FadeIn>
 
       <Form<FormValues> form={form} layout="vertical" disabled={!editable} className={editable ? undefined : 'doc-readonly'}>
@@ -390,16 +294,7 @@ function PackEditor({ entryId }: { entryId?: number }) {
                 <Select options={lotOptions} loading={finishing.isLoading} showSearch={{ optionFilterProp: 'label' }} />
               </Form.Item>
             </Col>
-            <Col xs={12} md={6}>
-              <Form.Item name="prodDate" label={t('prod.prodDate')} rules={[required]}>
-                <DatePicker format="DD-MM-YYYY" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
-              </Form.Item>
-            </Col>
-            <Col xs={12} md={6}>
-              <Form.Item name="shiftId" label={t('prod.shift')} rules={[required]}>
-                <Select options={(shifts.data ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} />
-              </Form.Item>
-            </Col>
+            <ShiftFields />
             <Col xs={12} md={6}>
               <Form.Item name="machineId" label={t('finishing.sortingLine')} rules={[required]}>
                 <Select options={machineOptions} loading={machines.isLoading} />
@@ -440,28 +335,28 @@ function PackEditor({ entryId }: { entryId?: number }) {
                     return (
                       <div key={field.key} className="doc-line">
                         <span className="line-no">{index + 1}</span>
-                        <Cell label={t('finishing.grade')} className="span-2">
+                        <LineCell label={t('finishing.grade')} className="span-2">
                           <Form.Item name={[field.name, 'gradeId']} rules={[required]}>
                             <Select options={gradeOptions} loading={grades.isLoading} aria-label={t('finishing.grade')} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('finishing.shade')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.shade')}>
                           <Form.Item name={[field.name, 'shade']} rules={codeRules} normalize={tidy}>
                             <AutoComplete options={codeOptions(codes.data?.shades)} aria-label={t('finishing.shade')}
                               filterOption={(input, o) => String(o?.value ?? '').startsWith(input.toUpperCase())}>
                               <Input maxLength={10} />
                             </AutoComplete>
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('finishing.caliber')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.caliber')}>
                           <Form.Item name={[field.name, 'caliber']} rules={codeRules} normalize={tidy}>
                             <AutoComplete options={codeOptions(codes.data?.calibers)} aria-label={t('finishing.caliber')}
                               filterOption={(input, o) => String(o?.value ?? '').startsWith(input.toUpperCase())}>
                               <Input maxLength={10} />
                             </AutoComplete>
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('fg.pillar')}>
+                        </LineCell>
+                        <LineCell label={t('fg.pillar')}>
                           <Form.Item name={[field.name, 'pillarId']} rules={[required]}>
                             <Select options={pillarOptions} loading={pillars.isLoading} aria-label={t('fg.pillar')}
                               showSearch={{ optionFilterProp: 'label' }} popupMatchSelectWidth={false}
@@ -473,19 +368,19 @@ function PackEditor({ entryId }: { entryId?: number }) {
                                 </div>
                               )} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('finishing.boxes')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.boxes')}>
                           <Form.Item name={[field.name, 'boxes']} rules={[required]}>
-                            <InputNumber<number> min={1} max={100000} precision={0} style={{ width: '100%' }} inputMode="numeric"
+                            <NumberInput whole min={1} max={100000}
                               aria-label={t('finishing.boxes')} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('finishing.pieces')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.pieces')}>
                           <div className="line-static">{pieces ? n(pieces) : '–'}</div>
-                        </Cell>
-                        <Cell label={t('finishing.area')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.area')}>
                           <div className="line-static">{area(pieces)}</div>
-                        </Cell>
+                        </LineCell>
                         <div className="line-remove">
                           {editable && fields.length > 1 && (
                             <Button type="text" danger icon={<MinusCircleOutlined />} aria-label={t('common.delete')}
@@ -534,7 +429,7 @@ function PackEditor({ entryId }: { entryId?: number }) {
           <Row gutter={16}>
             <Col xs={12} md={6}>
               <Form.Item name="broken" label={t('finishing.broken')} tooltip={t('finishing.brokenHint')}>
-                <InputNumber<number> min={0} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+                <NumberInput whole />
               </Form.Item>
             </Col>
             <Col xs={24} md={18}>
@@ -555,19 +450,8 @@ function PackEditor({ entryId }: { entryId?: number }) {
         </FadeIn>
       </Form>
 
-      <Modal open={confirmPost} title={t('finishing.postTitle')} okText={t('store.post')} cancelText={t('common.cancel')}
-        confirmLoading={save.isPending || post.isPending} onOk={onPostConfirmed} onCancel={() => setConfirmPost(false)}>
-        {t('finishing.postHint')}
-      </Modal>
-      <ReasonModal
-        open={cancelling}
-        title={t('store.cancelTitle', { no: entry?.entryNo })}
-        hint={t('finishing.cancelHint')}
-        okText={t('finishing.cancelEntry')}
-        loading={cancel.isPending}
-        onOk={onCancel}
-        onClose={() => setCancelling(false)}
-      />
+      <DraftEditorDialogs editor={editor} no={entry?.entryNo} postTitle={t('finishing.postTitle')} postHint={t('finishing.postHint')}
+        cancelText={t('finishing.cancelEntry')} cancelHint={t('finishing.cancelHint')} />
     </>
   )
 }

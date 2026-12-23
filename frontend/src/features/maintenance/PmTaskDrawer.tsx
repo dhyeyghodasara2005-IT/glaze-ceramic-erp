@@ -3,10 +3,10 @@ import { App, Button, Descriptions, Drawer, Space, Spin, Tag } from 'antd'
 import { CheckOutlined, EditOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
-import type { PmJob } from '../../api/types'
 import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
+import { useAuth } from '../../auth/AuthContext'
+import type { PmJob } from '../../api/types'
 import { money, qty, shortDate } from '../store/format'
 import ReasonModal from '../production/ReasonModal'
 import { useCancelPmJob, usePmTask } from './maintenanceApi'
@@ -18,6 +18,7 @@ import PmTaskFormDrawer from './PmTaskFormDrawer'
 export default function PmTaskDrawer({ id, onClose }: { id?: number; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can } = useAuth()
   const size = useDrawerSize(620)
   const query = usePmTask(id)
@@ -33,7 +34,7 @@ export default function PmTaskDrawer({ id, onClose }: { id?: number; onClose: ()
       message.success(t('pm.cancelledOk', { no: cancelling!.jobNo }))
       setCancelling(undefined)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

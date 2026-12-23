@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react'
 import { App, Button, Popconfirm } from 'antd'
-import { BgColorsOutlined, FireOutlined, FormatPainterOutlined, NodeExpandOutlined, SwapOutlined, ThunderboltOutlined } from '@ant-design/icons'
+import {
+  BgColorsOutlined, FireOutlined, FormatPainterOutlined, NodeExpandOutlined, SwapOutlined, ThunderboltOutlined,
+} from '@ant-design/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../components/PageHeader'
-import CountUp from '../../components/CountUp'
 import EmptyState from '../../components/EmptyState'
-import { FadeIn, Stagger, StaggerItem } from '../../components/motion'
+import { FadeIn } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
+import StatTiles, { type StatTile } from '../../components/StatTiles'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import type { LotSummary } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import { qty, shortDate } from '../store/format'
@@ -25,6 +27,7 @@ import { useCloseLot } from './pressApi'
 export default function LinePage() {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const navigate = useNavigate()
   const { can, currentPlant } = useAuth()
   const { data } = useLineOverview(currentPlant?.id)
@@ -49,7 +52,7 @@ export default function LinePage() {
   // Good tiles out of the presses today that the glaze line hasn't taken in yet: on the line or in compensators.
   const onTheLine = data ? data.today.pressGood - data.today.glazeIn : undefined
 
-  const tiles = [
+  const tiles: StatTile[] = [
     { key: 'glazed', icon: <FormatPainterOutlined />, label: t('line.glazedToday'), value: data && data.today.glazeIn - data.today.glazeRejects,
       sub: glazeLoss && t('line.lossPct', { pct: glazeLoss }), tint: ['#F1EEF8', '#4B3D73'] },
     { key: 'between', icon: <NodeExpandOutlined />, label: t('line.beforeGlaze'), value: onTheLine !== undefined ? Math.max(onTheLine, 0) : undefined,
@@ -65,7 +68,7 @@ export default function LinePage() {
       await closeLot.mutateAsync(lot.id)
       message.success(t('press.closedOk', { no: lot.lotNo }))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -76,23 +79,7 @@ export default function LinePage() {
           <Button icon={<SwapOutlined />} onClick={() => setStarting({})}>{t('press.startDesign')}</Button>
         )} />
 
-      <Stagger className="stat-grid">
-        {tiles.map((tile) => (
-          <StaggerItem key={tile.key}>
-            <div className="stat-card">
-              <span className="stat-icon" style={{ background: tile.tint[0], color: tile.tint[1] }}>{tile.icon}</span>
-              <span style={{ minWidth: 0 }}>
-                <div className="stat-value">
-                  {'text' in tile ? tile.text : tile.value === undefined ? '–' : <CountUp value={tile.value} />}
-                  {tile.suffix}
-                </div>
-                <div className="stat-label">{tile.label}</div>
-                {tile.sub && <div className="cell-sub">{tile.sub}</div>}
-              </span>
-            </div>
-          </StaggerItem>
-        ))}
-      </Stagger>
+      <StatTiles tiles={tiles} />
 
       <FadeIn delay={0.1}>
         <h2 className="section-title"><BgColorsOutlined style={{ color: 'var(--brand-600)' }} /> {t('line.printers')}</h2>

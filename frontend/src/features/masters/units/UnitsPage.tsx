@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { App, Button, Card, Col, Drawer, Form, Input, InputNumber, Row, Space, Switch, Table, type TableColumnsType } from 'antd'
+import { App, Button, Card, Col, Form, Input, InputNumber, Row, Table, type TableColumnsType } from 'antd'
 import { EditOutlined, NumberOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../../components/PageHeader'
 import StatusTag from '../../../components/StatusTag'
 import EmptyState from '../../../components/EmptyState'
 import { FadeIn } from '../../../components/motion'
-import { useDrawerSize } from '../../../components/useDrawerSize'
 import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
 import { useAuth } from '../../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
 import { blankToUndefined, toUpper } from '../../../api/validation'
 import type { UnitOfMeasure, UnitOfMeasureRequest } from '../../../api/types'
 import { useMasterList, useSaveMaster } from '../masterApi'
@@ -19,7 +19,7 @@ const UNIT_CODE = /^[A-Za-z0-9_-]{1,10}$/
 function UnitFormDrawer({ open, unit, onClose }: { open: boolean; unit?: UnitOfMeasure; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(440)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<UnitOfMeasureRequest>()
   const save = useSaveMaster<UnitOfMeasure, UnitOfMeasureRequest>('units')
 
@@ -35,28 +35,15 @@ function UnitFormDrawer({ open, unit, onClose }: { open: boolean; unit?: UnitOfM
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={unit ? t('unit.edit') : t('unit.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={unit ? t('unit.edit') : t('unit.new')} open={open} width={440} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={10}>
@@ -74,11 +61,9 @@ function UnitFormDrawer({ open, unit, onClose }: { open: boolean; unit?: UnitOfM
         <Form.Item name="decimals" label={t('unit.decimals')} extra={t('unit.decimalsHint')} rules={[required]}>
           <InputNumber min={0} max={4} precision={0} style={{ width: 120 }} />
         </Form.Item>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }
 

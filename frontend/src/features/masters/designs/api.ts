@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../../api/client'
+import { getJson, saveRecord } from '../../../api/client'
 import type { Design, DesignRequest, PageResponse } from '../../../api/types'
 
 // Matches DesignController.java: /api/masters/designs (paged + filterable)
@@ -17,7 +17,7 @@ export interface DesignSearch {
 export function useDesigns(params: DesignSearch) {
   return useQuery({
     queryKey: ['masters', 'designs', params],
-    queryFn: async () => (await api.get<PageResponse<Design>>('/masters/designs', { params })).data,
+    queryFn: () => getJson<PageResponse<Design>>('/masters/designs', params),
     placeholderData: keepPreviousData, // keep the old page visible while the next loads
   })
 }
@@ -25,10 +25,7 @@ export function useDesigns(params: DesignSearch) {
 export function useSaveDesign() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, body }: { id?: number; body: DesignRequest }) =>
-      id
-        ? (await api.put<Design>(`/masters/designs/${id}`, body)).data
-        : (await api.post<Design>('/masters/designs', body)).data,
+    mutationFn: (form: { id?: number; body: DesignRequest }) => saveRecord<Design>('/masters/designs', form),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['masters', 'designs'] }),
   })
 }

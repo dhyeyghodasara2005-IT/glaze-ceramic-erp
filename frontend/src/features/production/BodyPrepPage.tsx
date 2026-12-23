@@ -1,20 +1,15 @@
 import { useState } from 'react'
 import { Button } from 'antd'
 import {
-  ArrowRightOutlined,
-  CloudOutlined,
-  ControlOutlined,
-  DatabaseOutlined,
-  ExperimentOutlined,
-  FieldTimeOutlined,
+  ArrowRightOutlined, CloudOutlined, ControlOutlined, DatabaseOutlined, ExperimentOutlined, FieldTimeOutlined,
   SyncOutlined,
 } from '@ant-design/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
-import CountUp from '../../components/CountUp'
 import { FadeIn, Stagger, StaggerItem } from '../../components/motion'
+import StatTiles, { type StatTile } from '../../components/StatTiles'
 import { useAuth } from '../../auth/AuthContext'
 import type { BodyBatchSummary } from '../../api/types'
 import NoPlant from '../store/NoPlant'
@@ -45,7 +40,7 @@ export default function BodyPrepPage() {
       : t('prod.bodySubtitleNoShift', { date: shortDate(data.prodDate) })
     : currentPlant.name
 
-  const tiles = [
+  const tiles: StatTile[] = [
     { key: 'charged', icon: <SyncOutlined />, label: t('prod.chargedToday'), value: data?.charged.count,
       sub: data && t('prod.tonnes', { n: qty(data.charged.tonnes, 1) }), tint: ['#FBF3EE', '#A84A23'] },
     { key: 'powder', icon: <CloudOutlined />, label: t('prod.powderToday'), value: data && Math.round(data.sprayed.tonnes),
@@ -58,23 +53,7 @@ export default function BodyPrepPage() {
     <>
       <PageHeader title={t('prod.bodyTitle')} subtitle={subtitle} icon={<ControlOutlined />} />
 
-      <Stagger className="stat-grid">
-        {tiles.map((tile) => (
-          <StaggerItem key={tile.key}>
-            <div className="stat-card">
-              <span className="stat-icon" style={{ background: tile.tint[0], color: tile.tint[1] }}>{tile.icon}</span>
-              <span style={{ minWidth: 0 }}>
-                <div className="stat-value">
-                  {tile.value === undefined ? '–' : <CountUp value={tile.value} />}
-                  {tile.suffix}
-                </div>
-                <div className="stat-label">{tile.label}</div>
-                {tile.sub && <div className="cell-sub">{tile.sub}</div>}
-              </span>
-            </div>
-          </StaggerItem>
-        ))}
-      </Stagger>
+      <StatTiles tiles={tiles} />
 
       {canEntry && (
         <Stagger className="action-grid prod-actions">

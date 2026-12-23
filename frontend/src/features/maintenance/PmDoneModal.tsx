@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
-import { App, DatePicker, Form, Input, InputNumber, Modal } from 'antd'
+import { App, DatePicker, Form, Input, Modal } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
 import type { PmTaskSummary } from '../../api/types'
 import { usePmDone } from './maintenanceApi'
 import SparesField, { type SpareRow } from './SparesField'
@@ -20,6 +21,7 @@ interface Values {
 export default function PmDoneModal({ task, plantId, onClose }: { task?: PmTaskSummary; plantId: number; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const done = usePmDone()
 
@@ -52,7 +54,7 @@ export default function PmDoneModal({ task, plantId, onClose }: { task?: PmTaskS
       message.success(t('pm.doneOk', { date: dayjs(saved.nextDue).format('D MMM') }))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -69,11 +71,11 @@ export default function PmDoneModal({ task, plantId, onClose }: { task?: PmTaskS
               <Input maxLength={150} placeholder={t('maint.fixedByPlaceholder')} />
             </Form.Item>
             <Form.Item name="minutes" label={t('pm.minutes')}>
-              <InputNumber<number> min={0} precision={0} suffix={t('maint.minutes')} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole suffix={t('maint.minutes')} />
             </Form.Item>
             {task.needsStop && (
               <Form.Item name="stopMinutes" label={t('pm.stopMinutes')}>
-                <InputNumber<number> min={0} precision={0} suffix={t('maint.minutes')} style={{ width: '100%' }} inputMode="numeric" />
+                <NumberInput whole suffix={t('maint.minutes')} />
               </Form.Item>
             )}
           </div>

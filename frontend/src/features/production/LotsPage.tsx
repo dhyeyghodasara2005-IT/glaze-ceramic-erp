@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, DatePicker, Input, Select, Table, type TableColumnsType } from 'antd'
+import { Button, type TableColumnsType } from 'antd'
 import { SwapOutlined, TagsOutlined } from '@ant-design/icons'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import type { Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
-import { FadeIn } from '../../components/motion'
+import { DocumentTable, ListToolbar, StatusSelect } from '../../components/DocumentList'
+import { useListFilters } from '../../components/useListFilters'
 import { useAuth } from '../../auth/AuthContext'
 import { LOT_STATUSES, type LotStatus, type LotSummary } from '../../api/types'
 import NoPlant from '../store/NoPlant'
@@ -22,20 +21,11 @@ export default function LotsPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { can, currentPlant } = useAuth()
-  const [search, setSearch] = useState<string>()
-  const [status, setStatus] = useState<LotStatus>()
-  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState(20)
+  const filters = useListFilters<LotStatus>()
   const [starting, setStarting] = useState(false)
   const { data, isFetching } = useLots(currentPlant ? {
     plantId: currentPlant.id,
-    status,
-    from: range?.[0]?.format('YYYY-MM-DD'),
-    to: range?.[1]?.format('YYYY-MM-DD'),
-    search,
-    page,
-    size: pageSize,
+    ...filters.query,
   } : null)
   // Lots running now, so the dialog can say which one a design change closes.
   const running = useMemo(() => new Map((data?.content ?? []).filter((l) => l.status === 'OPEN').map((l) => [l.printerId, l])), [data])
@@ -99,48 +89,11 @@ export default function LotsPage() {
   return (
     <>
       <PageHeader title={t('press.lotsTitle')} subtitle={t('press.lotsSubtitle')} icon={<TagsOutlined />} extra={startButton} />
-      <FadeIn delay={0.05} className="toolbar">
-        <Input.Search allowClear placeholder={t('press.searchLots')} style={{ maxWidth: 260 }}
-          onSearch={(v) => {
-            setSearch(v.trim() || undefined)
-            setPage(0)
-          }} />
-        <DatePicker.RangePicker format="DD-MM-YYYY" value={range} allowEmpty={[true, true]}
-          onChange={(v) => {
-            setRange(v)
-            setPage(0)
-          }} />
-        <Select allowClear placeholder={t('common.status')} aria-label={t('common.status')} value={status} style={{ minWidth: 150 }}
-          onChange={(v) => {
-            setStatus(v)
-            setPage(0)
-          }}
-          options={LOT_STATUSES.map((s) => ({ value: s, label: t(`press.lotStatus.${s}`) }))} />
-      </FadeIn>
-      <FadeIn delay={0.1}>
-        <Card className="data-card" styles={{ body: { padding: 0 } }}>
-          <Table<LotSummary>
-            rowKey="id"
-            columns={columns}
-            dataSource={data?.content}
-            loading={isFetching}
-            rowClassName={(l) => `clickable-row${l.status === 'CANCELLED' ? ' row-cancelled' : ''}`}
-            onRow={(l) => ({ onClick: () => navigate(`${BASE}/${l.id}`) })}
-            locale={{ emptyText: isFetching ? ' ' : <EmptyState title={t('press.emptyLots')} action={startButton} /> }}
-            pagination={{
-              current: page + 1,
-              pageSize,
-              total: data?.totalElements,
-              showSizeChanger: true,
-              hideOnSinglePage: true,
-              onChange: (p, s) => {
-                setPage(s !== pageSize ? 0 : p - 1)
-                setPageSize(s)
-              },
-            }}
-          />
-        </Card>
-      </FadeIn>
+      <ListToolbar filters={filters} placeholder={t('press.searchLots')} searchWidth={260}>
+        <StatusSelect filters={filters} width={150} options={LOT_STATUSES.map((s) => ({ value: s, label: t(`press.lotStatus.${s}`) }))} />
+      </ListToolbar>
+      <DocumentTable filters={filters} data={data} loading={isFetching} columns={columns} empty={t('press.emptyLots')}
+        newButton={startButton} onOpen={(l) => navigate(`${BASE}/${l.id}`)} />
       <OpenLotModal open={starting} plantId={currentPlant.id} running={running} onClose={() => setStarting(false)}
         onOpened={(id) => navigate(`${BASE}/${id}`)} />
     </>

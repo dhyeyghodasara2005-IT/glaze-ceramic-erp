@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
-import { App, Col, Form, Input, InputNumber, Modal, Row } from 'antd'
+import { App, Col, Form, Input, Modal, Row } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
 import { useAddPillars } from './fgApi'
 
 interface Values {
@@ -15,6 +16,7 @@ interface Values {
 export default function AddPillarsModal({ open, godownId, onClose }: { open: boolean; godownId: number; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<Values>()
   const add = useAddPillars()
   const prefix = Form.useWatch('prefix', form) as string | undefined
@@ -34,7 +36,7 @@ export default function AddPillarsModal({ open, godownId, onClose }: { open: boo
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -53,17 +55,17 @@ export default function AddPillarsModal({ open, godownId, onClose }: { open: boo
           </Col>
           <Col xs={8}>
             <Form.Item name="from" label={t('fg.fromNo')} rules={[required]}>
-              <InputNumber<number> min={1} max={999} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole min={1} max={999} />
             </Form.Item>
           </Col>
           <Col xs={8}>
             <Form.Item name="to" label={t('fg.toNo')} rules={[required]}>
-              <InputNumber<number> min={1} max={999} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole min={1} max={999} />
             </Form.Item>
           </Col>
           <Col xs={24}>
             <Form.Item name="capacityPallets" label={t('fg.capacity')} tooltip={t('fg.capacityHint')}>
-              <InputNumber<number> min={1} max={9999} precision={0} suffix={t('fg.palletsShort')} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole min={1} max={9999} suffix={t('fg.palletsShort')} />
             </Form.Item>
           </Col>
         </Row>

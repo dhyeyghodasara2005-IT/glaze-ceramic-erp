@@ -1,16 +1,21 @@
 import { useCallback, useState } from 'react'
-import { useOpenFromUrl } from '../../components/useOpenFromUrl'
-import { api } from '../../api/client'
-import { App, Button, Card, Dropdown, Flex, Input, Segmented, Space, Table, Tag, Typography, type MenuProps, type TableColumnsType } from 'antd'
-import { EditOutlined, KeyOutlined, MoreOutlined, PlusOutlined, StopOutlined, CheckCircleOutlined, TeamOutlined } from '@ant-design/icons'
+import {
+  App, Button, Card, Dropdown, Flex, Input, Segmented, Space, Table, Tag, Typography, type MenuProps,
+  type TableColumnsType,
+} from 'antd'
+import {
+  EditOutlined, KeyOutlined, MoreOutlined, PlusOutlined, StopOutlined, CheckCircleOutlined, TeamOutlined,
+} from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import dayjs from 'dayjs'
+import { useOpenFromUrl } from '../../components/useOpenFromUrl'
 import PageHeader from '../../components/PageHeader'
 import UserAvatar from '../../components/UserAvatar'
 import { FadeIn } from '../../components/motion'
 import StatusTag from '../../components/StatusTag'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
+import { api } from '../../api/client'
 import type { User } from '../../api/types'
 import { useSetUserActive, useUsers, type UserSearch } from './api'
 import UserFormDrawer from './UserFormDrawer'
@@ -24,6 +29,7 @@ const fetchOne = async (id: number) => (await api.get<User>(`/users/${id}`)).dat
 export default function UsersPage() {
   const { t } = useTranslation()
   const { message, modal } = App.useApp()
+  const { showError } = useErrorToast()
   const { can, user: me } = useAuth()
   const canManage = can('USER_MANAGE')
 
@@ -52,7 +58,7 @@ export default function UsersPage() {
         await setActive.mutateAsync({ id: user.id, active: !user.active })
         message.success(t('common.saved'))
       } catch (err) {
-        message.error(errorMessage(err, t('common.somethingWrong')))
+        showError(err)
       }
     }
     if (user.active) {

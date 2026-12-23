@@ -1,20 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, cancelRecord, getJson, saveRecord } from '../../api/client'
 import type {
-  DocStatus,
-  DocumentLot,
-  LedgerRow,
-  MaterialLotDetail,
-  MaterialLotRow,
-  PageResponse,
-  StockRow,
-  StoreDocType,
-  StoreDocument,
-  StoreDocumentRequest,
-  StoreDocumentSummary,
-  StoreLocation,
-  StoreLocationRequest,
-  StoreOption,
+  DocStatus, DocumentLot, LedgerRow, MaterialLotDetail, MaterialLotRow, PageResponse, StockRow, StoreDocType,
+  StoreDocument, StoreDocumentRequest, StoreDocumentSummary, StoreLocation, StoreLocationRequest, StoreOption,
 } from '../../api/types'
 
 // Matches the controllers in com.ceramicerp.store:
@@ -25,7 +13,7 @@ import type {
 export function useGodowns(plantId?: number) {
   return useQuery({
     queryKey: ['godowns', plantId],
-    queryFn: async () => (await api.get<StoreLocation[]>('/store/locations', { params: { plantId } })).data,
+    queryFn: () => getJson<StoreLocation[]>('/store/locations', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -33,10 +21,7 @@ export function useGodowns(plantId?: number) {
 export function useSaveGodown() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, body }: { id?: number; body: StoreLocationRequest }) =>
-      id
-        ? (await api.put<StoreLocation>(`/store/locations/${id}`, body)).data
-        : (await api.post<StoreLocation>('/store/locations', body)).data,
+    mutationFn: (form: { id?: number; body: StoreLocationRequest }) => saveRecord<StoreLocation>('/store/locations', form),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['godowns'] }),
   })
 }
@@ -48,7 +33,7 @@ const LOOKUP_STALE = 60_000
 export function useStoreMaterials() {
   return useQuery({
     queryKey: ['store-lookup', 'materials'],
-    queryFn: async () => (await api.get<StoreOption[]>('/store/lookups/materials')).data,
+    queryFn: () => getJson<StoreOption[]>('/store/lookups/materials'),
     staleTime: LOOKUP_STALE,
   })
 }
@@ -56,7 +41,7 @@ export function useStoreMaterials() {
 export function useStoreSuppliers(enabled = true) {
   return useQuery({
     queryKey: ['store-lookup', 'suppliers'],
-    queryFn: async () => (await api.get<StoreOption[]>('/store/lookups/suppliers')).data,
+    queryFn: () => getJson<StoreOption[]>('/store/lookups/suppliers'),
     staleTime: LOOKUP_STALE,
     enabled,
   })
@@ -65,7 +50,7 @@ export function useStoreSuppliers(enabled = true) {
 export function useStoreMachines(plantId?: number, enabled = true) {
   return useQuery({
     queryKey: ['store-lookup', 'machines', plantId],
-    queryFn: async () => (await api.get<StoreOption[]>('/store/lookups/machines', { params: { plantId } })).data,
+    queryFn: () => getJson<StoreOption[]>('/store/lookups/machines', { plantId }),
     staleTime: LOOKUP_STALE,
     enabled: enabled && plantId !== undefined,
   })
@@ -76,7 +61,7 @@ export function useStoreMachines(plantId?: number, enabled = true) {
 export function useStock(plantId?: number) {
   return useQuery({
     queryKey: ['stock', plantId],
-    queryFn: async () => (await api.get<StockRow[]>('/store/stock', { params: { plantId } })).data,
+    queryFn: () => getJson<StockRow[]>('/store/stock', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -92,7 +77,7 @@ export interface LedgerSearch {
 export function useLedger(params: LedgerSearch | null) {
   return useQuery({
     queryKey: ['ledger', params],
-    queryFn: async () => (await api.get<PageResponse<LedgerRow>>('/store/stock/ledger', { params })).data,
+    queryFn: () => getJson<PageResponse<LedgerRow>>('/store/stock/ledger', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -114,7 +99,7 @@ export interface MaterialLotSearch {
 export function useMaterialLots(params: MaterialLotSearch | null) {
   return useQuery({
     queryKey: ['material-lots', params],
-    queryFn: async () => (await api.get<PageResponse<MaterialLotRow>>('/store/lots', { params })).data,
+    queryFn: () => getJson<PageResponse<MaterialLotRow>>('/store/lots', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -123,7 +108,7 @@ export function useMaterialLots(params: MaterialLotSearch | null) {
 export function useMaterialLot(id?: number) {
   return useQuery({
     queryKey: ['material-lot', id],
-    queryFn: async () => (await api.get<MaterialLotDetail>(`/store/lots/${id}`)).data,
+    queryFn: () => getJson<MaterialLotDetail>(`/store/lots/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -131,7 +116,7 @@ export function useMaterialLot(id?: number) {
 export function useDocumentLots(documentId?: number) {
   return useQuery({
     queryKey: ['document-lots', documentId],
-    queryFn: async () => (await api.get<DocumentLot[]>(`/store/lots/of-document/${documentId}`)).data,
+    queryFn: () => getJson<DocumentLot[]>(`/store/lots/of-document/${documentId}`),
     enabled: documentId !== undefined,
   })
 }
@@ -152,7 +137,7 @@ export interface DocumentSearch {
 export function useStoreDocuments(params: DocumentSearch | null) {
   return useQuery({
     queryKey: ['store-docs', params],
-    queryFn: async () => (await api.get<PageResponse<StoreDocumentSummary>>('/store/documents', { params })).data,
+    queryFn: () => getJson<PageResponse<StoreDocumentSummary>>('/store/documents', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -161,7 +146,7 @@ export function useStoreDocuments(params: DocumentSearch | null) {
 export function useStoreDocument(id?: number) {
   return useQuery({
     queryKey: ['store-doc', id],
-    queryFn: async () => (await api.get<StoreDocument>(`/store/documents/${id}`)).data,
+    queryFn: () => getJson<StoreDocument>(`/store/documents/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -182,19 +167,15 @@ function useDocumentMutation<V, R extends StoreDocument | void>(fn: (vars: V) =>
 }
 
 export const useSaveDocument = () =>
-  useDocumentMutation(async ({ id, body }: { id?: number; body: StoreDocumentRequest }) =>
-    id
-      ? (await api.put<StoreDocument>(`/store/documents/${id}`, body)).data
-      : (await api.post<StoreDocument>('/store/documents', body)).data,
-  )
+  useDocumentMutation((form: { id?: number; body: StoreDocumentRequest }) =>
+    saveRecord<StoreDocument>('/store/documents', form))
 
 export const usePostDocument = () =>
   useDocumentMutation(async (id: number) => (await api.post<StoreDocument>(`/store/documents/${id}/post`)).data)
 
 export const useCancelDocument = () =>
-  useDocumentMutation(async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<StoreDocument>(`/store/documents/${id}/cancel`, { reason })).data,
-  )
+  useDocumentMutation((cancelled: { id: number; reason: string }) =>
+    cancelRecord<StoreDocument>('/store/documents', cancelled))
 
 export const useDeleteDocument = () =>
   useDocumentMutation(async (id: number) => {

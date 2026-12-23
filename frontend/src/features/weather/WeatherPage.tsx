@@ -7,8 +7,8 @@ import dayjs from 'dayjs'
 import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { FadeIn, Stagger, StaggerItem } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import type { WeatherShift } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import { qty, shortDate } from '../store/format'
@@ -20,6 +20,7 @@ const FORMAT = 'YYYY-MM-DD'
 export default function WeatherPage() {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can, currentPlant } = useAuth()
   const [range, setRange] = useState<[string, string]>([dayjs().subtract(13, 'day').format(FORMAT), dayjs().format(FORMAT)])
   const status = useWeatherStatus(currentPlant?.id)
@@ -34,7 +35,7 @@ export default function WeatherPage() {
       await collect.mutateAsync(currentPlant.id)
       message.success(t('weather.fetched'))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
   const fetchButton = s?.enabled && s.hasLocation && can('PLANT_MANAGE') && (

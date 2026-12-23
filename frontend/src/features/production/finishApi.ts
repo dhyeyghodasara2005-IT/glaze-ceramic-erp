@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, cancelRecord, getJson, saveRecord } from '../../api/client'
 import type {
   DocStatus, FinishingOverview, GradeOption, LotCheck, LotCheckRequest, PackCodes, PackEntry, PackEntryRequest,
   PackEntrySummary, PageResponse, PillarOption, PutAwaySuggestion,
@@ -14,7 +14,7 @@ export const CHECKS_PATH = '/production/quality-checks'
 export function useFinishingOverview(plantId?: number) {
   return useQuery({
     queryKey: ['finishing-overview', plantId],
-    queryFn: async () => (await api.get<FinishingOverview>('/production/finishing/overview', { params: { plantId } })).data,
+    queryFn: () => getJson<FinishingOverview>('/production/finishing/overview', { plantId }),
     enabled: plantId !== undefined,
     refetchInterval: 60_000,
   })
@@ -24,7 +24,7 @@ export function useFinishingOverview(plantId?: number) {
 export function useGradeOptions(enabled = true) {
   return useQuery({
     queryKey: ['prod-grades'],
-    queryFn: async () => (await api.get<GradeOption[]>('/production/lookups/grades')).data,
+    queryFn: () => getJson<GradeOption[]>('/production/lookups/grades'),
     enabled,
     staleTime: 5 * 60_000,
   })
@@ -34,7 +34,7 @@ export function useGradeOptions(enabled = true) {
 export function usePillarOptions(plantId?: number) {
   return useQuery({
     queryKey: ['pillar-options', plantId],
-    queryFn: async () => (await api.get<PillarOption[]>('/production/lookups/pillars', { params: { plantId } })).data,
+    queryFn: () => getJson<PillarOption[]>('/production/lookups/pillars', { plantId }),
     enabled: plantId !== undefined,
   })
 }
@@ -47,7 +47,7 @@ export function usePutAway(params: { plantId?: number; lotId?: number; gradeId?:
   const ready = params.plantId !== undefined && params.lotId !== undefined && params.gradeId !== undefined
   return useQuery({
     queryKey: ['put-away', params],
-    queryFn: async () => (await api.get<PutAwaySuggestion[]>('/production/lookups/put-away', { params })).data,
+    queryFn: () => getJson<PutAwaySuggestion[]>('/production/lookups/put-away', params),
     enabled: ready,
     placeholderData: keepPreviousData,
   })
@@ -68,7 +68,7 @@ export interface CheckSearch {
 export function useLotChecks(params: CheckSearch | null) {
   return useQuery({
     queryKey: ['lot-checks', params],
-    queryFn: async () => (await api.get<PageResponse<LotCheck>>('/production/lot-checks', { params })).data,
+    queryFn: () => getJson<PageResponse<LotCheck>>('/production/lot-checks', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -80,9 +80,8 @@ export const useCreateLotCheck = () =>
   useProdMutation('lot-check', async (body: LotCheckRequest) => (await api.post<LotCheck>('/production/lot-checks', body)).data)
 
 export const useCancelLotCheck = () =>
-  useProdMutation('lot-check', async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<LotCheck>(`/production/lot-checks/${id}/cancel`, { reason })).data,
-  )
+  useProdMutation('lot-check', (cancelled: { id: number; reason: string }) =>
+    cancelRecord<LotCheck>('/production/lot-checks', cancelled))
 
 // ---- sorting & packing ----
 
@@ -99,7 +98,7 @@ export interface PackSearch {
 export function usePackEntries(params: PackSearch | null) {
   return useQuery({
     queryKey: ['pack-entries', params],
-    queryFn: async () => (await api.get<PageResponse<PackEntrySummary>>('/production/pack-entries', { params })).data,
+    queryFn: () => getJson<PageResponse<PackEntrySummary>>('/production/pack-entries', params),
     enabled: params !== null,
     placeholderData: keepPreviousData,
   })
@@ -108,7 +107,7 @@ export function usePackEntries(params: PackSearch | null) {
 export function usePackEntry(id?: number) {
   return useQuery({
     queryKey: ['pack-entry', id],
-    queryFn: async () => (await api.get<PackEntry>(`/production/pack-entries/${id}`)).data,
+    queryFn: () => getJson<PackEntry>(`/production/pack-entries/${id}`),
     enabled: id !== undefined,
   })
 }
@@ -117,25 +116,21 @@ export function usePackEntry(id?: number) {
 export function usePackCodes(lotId?: number) {
   return useQuery({
     queryKey: ['pack-codes', lotId],
-    queryFn: async () => (await api.get<PackCodes>('/production/pack-entries/codes', { params: { lotId } })).data,
+    queryFn: () => getJson<PackCodes>('/production/pack-entries/codes', { lotId }),
     enabled: lotId !== undefined,
   })
 }
 
 export const useSavePackEntry = () =>
-  useProdMutation('pack-entry', async ({ id, body }: { id?: number; body: PackEntryRequest }) =>
-    id
-      ? (await api.put<PackEntry>(`/production/pack-entries/${id}`, body)).data
-      : (await api.post<PackEntry>('/production/pack-entries', body)).data,
-  )
+  useProdMutation('pack-entry', (form: { id?: number; body: PackEntryRequest }) =>
+    saveRecord<PackEntry>('/production/pack-entries', form))
 
 export const usePostPackEntry = () =>
   useProdMutation('pack-entry', async (id: number) => (await api.post<PackEntry>(`/production/pack-entries/${id}/post`)).data)
 
 export const useCancelPackEntry = () =>
-  useProdMutation('pack-entry', async ({ id, reason }: { id: number; reason: string }) =>
-    (await api.post<PackEntry>(`/production/pack-entries/${id}/cancel`, { reason })).data,
-  )
+  useProdMutation('pack-entry', (cancelled: { id: number; reason: string }) =>
+    cancelRecord<PackEntry>('/production/pack-entries', cancelled))
 
 export const useDeletePackEntry = () =>
   useProdMutation('pack-entry', async (id: number) => {

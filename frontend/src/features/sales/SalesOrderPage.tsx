@@ -1,27 +1,31 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, App, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Spin, Tooltip } from 'antd'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, App, Button, DatePicker, Form, Input, Modal, Popconfirm, Segmented, Select, Space, Tooltip } from 'antd'
 import {
-  ArrowLeftOutlined, CarOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, FileDoneOutlined, MinusCircleOutlined,
-  PlusOutlined, PrinterOutlined, QuestionCircleOutlined, ReloadOutlined, RollbackOutlined, SaveOutlined, StopOutlined,
-  ThunderboltOutlined, WarningOutlined,
+  ArrowLeftOutlined, CarOutlined, CheckCircleOutlined, EditOutlined, FileDoneOutlined, MinusCircleOutlined,
+  PlusOutlined, PrinterOutlined, QuestionCircleOutlined, ReloadOutlined, RollbackOutlined, SaveOutlined,
+  StopOutlined, ThunderboltOutlined, WarningOutlined,
 } from '@ant-design/icons'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
 import PageHeader from '../../components/PageHeader'
-import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
+import NumberInput from '../../components/NumberInput'
+import LineCell from '../../components/LineCell'
 import { useAuth } from '../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../api/errors'
 import {
-  BILLED_TO, type MatchHow, type SalesOption, type SalesOrder, type SalesOrderLine, type SalesOrderType, type SalesParty,
+  BILLED_TO, type MatchHow, type SalesOption, type SalesOrder, type SalesOrderLine, type SalesOrderType,
+  type SalesParty,
 } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import { dateTime, qty, shortDate } from '../store/format'
 import ReasonModal from '../production/ReasonModal'
+import { DeleteDraftButton, DocumentPlaceholder } from '../documents/DraftEditorParts'
 import {
-  matchProducts, useCancelSalesOrder, useConfirmSalesOrder, useDeleteSalesOrder, useReopenSalesOrder, useReplanSalesOrder,
-  useSalesDesigns, useSalesGrades, useSalesOrder, useSalesOrders, useSalesParties, useSaveSalesOrder, useUndoDispatch,
+  matchProducts, useCancelSalesOrder, useConfirmSalesOrder, useDeleteSalesOrder, useReopenSalesOrder,
+  useReplanSalesOrder, useSalesDesigns, useSalesGrades, useSalesOrder, useSalesOrders, useSalesParties,
+  useSaveSalesOrder, useUndoDispatch,
 } from './salesApi'
 import { OrderTypeTag, SalesStatusTag } from './SalesStatusTag'
 import { LoadProgress, PickList } from './loadingParts'
@@ -72,15 +76,6 @@ const tidy = (v?: string) => (v ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
 /** Keeps a hidden value in the form (the match state of a row); renders nothing. */
 const Stash = (_: { value?: unknown }) => null
 
-function Cell({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={className}>
-      <span className="line-label">{label}</span>
-      {children}
-    </div>
-  )
-}
-
 /** /sales/orders/new and /sales/orders/12 */
 export default function SalesOrderPage() {
   const { id } = useParams()
@@ -90,6 +85,7 @@ export default function SalesOrderPage() {
 function OrderEditor({ orderId }: { orderId?: number }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError, showFormError } = useErrorToast()
   const navigate = useNavigate()
   const location = useLocation()
   const { can, currentPlant } = useAuth()
@@ -220,7 +216,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
       // only a new design or grade makes the last save's stock check out of date
       if (changed) setDirty(true)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     } finally {
       setMatching(false)
     }
@@ -295,7 +291,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
       setDirty(false)
       return saved
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
       return undefined
     }
   }
@@ -346,7 +342,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
       message.success(t('sales.confirmedOk', { no: done.slipNo }))
       setConfirming(undefined)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -355,7 +351,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
       await reopen.mutateAsync(orderId!)
       message.success(t('sales.reopenedOk'))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -365,7 +361,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
       message.success(t('store.deleted'))
       navigate(BASE)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -374,7 +370,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
       const planned = await replan.mutateAsync(orderId!)
       message.success(t('loading.replannedOk', { n: planned.totals.plannedBoxes.toLocaleString('en-IN') }))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -384,7 +380,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
       message.success(t('loading.undoneOk', { no: order?.dispatchNo }))
       setUndoing(false)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
@@ -394,13 +390,12 @@ function OrderEditor({ orderId }: { orderId?: number }) {
       message.success(t('sales.cancelledOk', { no: order?.slipNo }))
       setCancelling(false)
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
   if (isNew && !currentPlant) return <NoPlant />
-  if (orderQuery.isLoading) return <div className="center-block"><Spin size="large" /></div>
-  if (!isNew && !order) return <div className="panel"><EmptyState title={t('store.notFound')} action={<Link to={BASE}>{t('common.back')}</Link>} /></div>
+  if (orderQuery.isLoading || (!isNew && !order)) return <DocumentPlaceholder loading={orderQuery.isLoading} base={BASE} />
 
   const required = { required: true, message: t('common.required') }
 
@@ -420,10 +415,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
           <Space wrap>
             <Button icon={<ArrowLeftOutlined />} onClick={goBack}>{t('common.back')}</Button>
             {editable && !isNew && (
-              <Popconfirm title={t('store.deleteTitle')} okText={t('common.delete')} cancelText={t('common.cancel')}
-                okButtonProps={{ danger: true }} onConfirm={onDelete}>
-                <Button danger icon={<DeleteOutlined />} loading={remove.isPending}>{t('store.deleteDraft')}</Button>
-              </Popconfirm>
+              <DeleteDraftButton loading={remove.isPending} onDelete={onDelete} />
             )}
             {editable && <Button icon={<SaveOutlined />} loading={save.isPending && !confirming} onClick={onSave}>{t('store.saveDraft')}</Button>}
             {editable && (
@@ -531,10 +523,10 @@ function OrderEditor({ orderId }: { orderId?: number }) {
           </div>
           <div className="sales-head">
             <Form.Item name="slipBoxes" label={t('sales.slipBoxes')} tooltip={t('sales.slipTotalsHint')}>
-              <InputNumber<number> min={1} precision={0} style={{ width: '100%' }} inputMode="numeric" />
+              <NumberInput whole min={1} />
             </Form.Item>
             <Form.Item name="slipWeightKg" label={t('sales.slipWeight')}>
-              <InputNumber<number> min={0.1} precision={1} suffix="kg" style={{ width: '100%' }} inputMode="decimal" />
+              <NumberInput min={0.1} precision={1} suffix="kg" />
             </Form.Item>
           </div>
         </FadeIn>
@@ -568,7 +560,7 @@ function OrderEditor({ orderId }: { orderId?: number }) {
                     return (
                       <div key={field.key} className="doc-line">
                         <span className="line-no">{index + 1}</span>
-                        <Cell label={t('sales.description')} className="span-2">
+                        <LineCell label={t('sales.description')} className="span-2">
                           <Form.Item name={[field.name, 'description']} rules={[required]}>
                             <Input maxLength={200} aria-label={t('sales.description')} placeholder="O7VM 600X1200-2 FLAVOUR IVORY PDR-P"
                               onBlur={() => {
@@ -576,36 +568,36 @@ function OrderEditor({ orderId }: { orderId?: number }) {
                               }} />
                           </Form.Item>
                           {row?.how && <MatchBadge how={row.how} candidates={row.candidates} />}
-                        </Cell>
-                        <Cell label={t('fg.design')} className="span-2">
+                        </LineCell>
+                        <LineCell label={t('fg.design')} className="span-2">
                           <Form.Item name={[field.name, 'designId']}>
                             <Select options={designOptions} loading={designs.isLoading} allowClear showSearch={{ optionFilterProp: 'label' }}
                               popupMatchSelectWidth={false} aria-label={t('fg.design')} placeholder={t('sales.chooseDesign')}
                               onChange={(v?: number) => chosen(field.name, 'design', v)} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('finishing.grade')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.grade')}>
                           <Form.Item name={[field.name, 'gradeId']}>
                             <Select options={gradeOptions} loading={grades.isLoading} allowClear aria-label={t('finishing.grade')}
                               onChange={(v?: number) => chosen(field.name, 'grade', v)} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('finishing.boxes')}>
+                        </LineCell>
+                        <LineCell label={t('finishing.boxes')}>
                           <Form.Item name={[field.name, 'boxes']} rules={[required]}>
-                            <InputNumber<number> min={1} precision={0} style={{ width: '100%' }} inputMode="numeric" aria-label={t('finishing.boxes')} />
+                            <NumberInput whole min={1} aria-label={t('finishing.boxes')} />
                           </Form.Item>
                           {saved?.inStock != null && <StockHint line={saved} />}
-                        </Cell>
-                        <Cell label={t('sales.mrpBox')}>
+                        </LineCell>
+                        <LineCell label={t('sales.mrpBox')}>
                           <Form.Item name={[field.name, 'mrpBox']}>
-                            <InputNumber<number> min={0} precision={2} prefix="₹" style={{ width: '100%' }} inputMode="decimal" aria-label={t('sales.mrpBox')} />
+                            <NumberInput precision={2} prefix="₹" aria-label={t('sales.mrpBox')} />
                           </Form.Item>
-                        </Cell>
-                        <Cell label={t('sales.batchRef')}>
+                        </LineCell>
+                        <LineCell label={t('sales.batchRef')}>
                           <Form.Item name={[field.name, 'batchRef']} tooltip={t('sales.batchRefHint')} normalize={(v?: string) => v?.toUpperCase()}>
                             <Input maxLength={30} aria-label={t('sales.batchRef')} />
                           </Form.Item>
-                        </Cell>
+                        </LineCell>
                         <div className="line-remove">
                           {editable && fields.length > 1 && (
                             <Button type="text" danger icon={<MinusCircleOutlined />} aria-label={t('common.delete')} onClick={() => removeRow(field.name)} />

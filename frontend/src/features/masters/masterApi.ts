@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../api/client'
+import { api, getJson, saveRecord } from '../../api/client'
 import type { Machine, MachineLink, MachineReplaceRequest } from '../../api/types'
 
 /**
@@ -14,7 +14,7 @@ import type { Machine, MachineLink, MachineReplaceRequest } from '../../api/type
 export function useMasterList<T>(path: string, enabled = true) {
   return useQuery({
     queryKey: ['masters', path],
-    queryFn: async () => (await api.get<T[]>(`/masters/${path}`)).data,
+    queryFn: () => getJson<T[]>(`/masters/${path}`),
     enabled,
   })
 }
@@ -22,10 +22,7 @@ export function useMasterList<T>(path: string, enabled = true) {
 export function useSaveMaster<T, R>(path: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, body }: { id?: number; body: R }) =>
-      id
-        ? (await api.put<T>(`/masters/${path}/${id}`, body)).data
-        : (await api.post<T>(`/masters/${path}`, body)).data,
+    mutationFn: (form: { id?: number; body: R }) => saveRecord<T>(`/masters/${path}`, form),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['masters', path] })
       // design rows show size/finish/category names, so refresh them too
@@ -40,7 +37,7 @@ export function useSaveMaster<T, R>(path: string) {
 export function useMachineLinks(plantId?: number) {
   return useQuery({
     queryKey: ['masters', 'machine-links', plantId],
-    queryFn: async () => (await api.get<MachineLink[]>('/masters/machines/links', { params: { plantId } })).data,
+    queryFn: () => getJson<MachineLink[]>('/masters/machines/links', { plantId }),
     enabled: plantId !== undefined,
   })
 }

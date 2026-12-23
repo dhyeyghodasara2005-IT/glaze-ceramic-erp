@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
-import { App, Button, Col, DatePicker, Drawer, Form, Input, InputNumber, Row, Select, Space, Switch } from 'antd'
+import { App, Col, DatePicker, Form, Input, Row, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
+import NumberInput from '../../../components/NumberInput'
 import type { Design, Finish, ProductCategory, TileSize } from '../../../api/types'
 import { toUpper } from '../../../api/validation'
-import { useDrawerSize } from '../../../components/useDrawerSize'
 import { useMasterList } from '../masterApi'
 import { useSaveDesign } from './api'
 
@@ -33,7 +34,7 @@ interface Props {
 export default function DesignFormDrawer({ open, design, onClose }: Props) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(600)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<FormValues>()
   const save = useSaveDesign()
   const categories = useMasterList<ProductCategory>('categories', open)
@@ -83,7 +84,7 @@ export default function DesignFormDrawer({ open, design, onClose }: Props) {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -91,21 +92,8 @@ export default function DesignFormDrawer({ open, design, onClose }: Props) {
   const searchable = { optionFilterProp: 'label' }
 
   return (
-    <Drawer
-      title={design ? t('design.edit') : t('design.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={design ? t('design.edit') : t('design.new')} open={open} width={600} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={24} sm={10}>
@@ -156,7 +144,7 @@ export default function DesignFormDrawer({ open, design, onClose }: Props) {
         <Row gutter={16}>
           <Col xs={12}>
             <Form.Item name="faces" label={t('design.faces')} tooltip={t('design.facesHint')} rules={[required]}>
-              <InputNumber min={1} max={99} precision={0} inputMode="numeric" style={{ width: '100%' }} />
+              <NumberInput whole min={1} max={99} />
             </Form.Item>
           </Col>
           <Col xs={12}>
@@ -169,10 +157,8 @@ export default function DesignFormDrawer({ open, design, onClose }: Props) {
         <Form.Item name="description" label={t('design.description')}>
           <Input.TextArea rows={3} maxLength={255} showCount />
         </Form.Item>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
-import { App, Button, Card, Col, Drawer, Form, Input, InputNumber, Row, Space, Switch, Table, Tag, type TableColumnsType } from 'antd'
+import { App, Button, Card, Col, Form, Input, Row, Space, Switch, Table, Tag, type TableColumnsType } from 'antd'
 import { EditOutlined, PlusOutlined, TrophyOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import { useOpenFromUrl } from '../../../components/useOpenFromUrl'
 import PageHeader from '../../../components/PageHeader'
 import StatusTag from '../../../components/StatusTag'
 import EmptyState from '../../../components/EmptyState'
 import { FadeIn } from '../../../components/motion'
-import { useDrawerSize } from '../../../components/useDrawerSize'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
+import NumberInput from '../../../components/NumberInput'
 import { useAuth } from '../../../auth/AuthContext'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
 import { blankToUndefined, patterns, toUpper } from '../../../api/validation'
 import type { Grade, GradeRequest } from '../../../api/types'
 import { useMasterList, useSaveMaster } from '../masterApi'
@@ -23,7 +24,7 @@ function GradeFormDrawer({ open, grade, nextOrder, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(480)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<GradeRequest>()
   const save = useSaveMaster<Grade, GradeRequest>('grades')
 
@@ -39,28 +40,15 @@ function GradeFormDrawer({ open, grade, nextOrder, onClose }: {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
   const required = { required: true, message: t('common.required') }
 
   return (
-    <Drawer
-      title={grade ? t('grade.edit') : t('grade.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={grade ? t('grade.edit') : t('grade.new')} open={open} width={480} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Form.Item
           name="code"
@@ -76,7 +64,7 @@ function GradeFormDrawer({ open, grade, nextOrder, onClose }: {
         <Row gutter={16}>
           <Col xs={12}>
             <Form.Item name="sortOrder" label={t('grade.sortOrder')} tooltip={t('grade.sortHint')} rules={[required]}>
-              <InputNumber min={0} max={999} precision={0} inputMode="numeric" style={{ width: '100%' }} />
+              <NumberInput whole max={999} />
             </Form.Item>
           </Col>
           <Col xs={12}>
@@ -85,11 +73,9 @@ function GradeFormDrawer({ open, grade, nextOrder, onClose }: {
             </Form.Item>
           </Col>
         </Row>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }
 

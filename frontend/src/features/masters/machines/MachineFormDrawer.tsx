@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, App, AutoComplete, Button, Col, DatePicker, Divider, Drawer, Form, Input, InputNumber, Row, Select, Space, Switch } from 'antd'
+import {
+  Alert, App, AutoComplete, Button, Col, DatePicker, Divider, Drawer, Form, Input, InputNumber, Row, Select, Space,
+} from 'antd'
 import { SwapOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import dayjs, { type Dayjs } from 'dayjs'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
+import { useDrawerSize } from '../../../components/useDrawerSize'
+import { useErrorToast } from '../../../components/useErrorToast'
+import { ActiveField } from '../../../components/FormDrawer'
+import { useAuth } from '../../../auth/AuthContext'
 import { MACHINE_TYPES, type Machine, type MachineRequest, type MachineType } from '../../../api/types'
 import { patterns, toUpper } from '../../../api/validation'
-import { useDrawerSize } from '../../../components/useDrawerSize'
-import { useAuth } from '../../../auth/AuthContext'
 import { useMachineLinks, useMasterList, useSaveMaster, useSetFeeds } from '../masterApi'
 import MachineReplaceModal from './MachineReplaceModal'
 
@@ -32,6 +35,7 @@ interface FormValues {
 export default function MachineFormDrawer({ open, machine, onClose }: { open: boolean; machine?: Machine; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showFormError } = useErrorToast()
   const { user, currentPlant } = useAuth()
   const drawerSize = useDrawerSize(600)
   const [form] = Form.useForm<FormValues>()
@@ -91,7 +95,7 @@ export default function MachineFormDrawer({ open, machine, onClose }: { open: bo
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -173,9 +177,7 @@ export default function MachineFormDrawer({ open, machine, onClose }: { open: bo
             </Form.Item>
           </Col>
         </Row>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
 
         <Divider titlePlacement="start">{t('machine.layout')}</Divider>
         {machine ? (

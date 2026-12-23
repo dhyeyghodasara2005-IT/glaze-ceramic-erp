@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../../../api/client'
+import { api, getJson, saveRecord } from '../../../api/client'
 import type { Material, MaterialRequest, PageResponse } from '../../../api/types'
 
 // Matches MaterialController.java: /api/masters/materials (paged + filterable)
@@ -15,7 +15,7 @@ export interface MaterialSearch {
 export function useMaterials(params: MaterialSearch) {
   return useQuery({
     queryKey: ['masters', 'materials', params],
-    queryFn: async () => (await api.get<PageResponse<Material>>('/masters/materials', { params })).data,
+    queryFn: () => getJson<PageResponse<Material>>('/masters/materials', params),
     placeholderData: keepPreviousData,
   })
 }
@@ -25,10 +25,7 @@ export const fetchMaterial = async (id: number) => (await api.get<Material>(`/ma
 export function useSaveMaterial() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, body }: { id?: number; body: MaterialRequest }) =>
-      id
-        ? (await api.put<Material>(`/masters/materials/${id}`, body)).data
-        : (await api.post<Material>('/masters/materials', body)).data,
+    mutationFn: (form: { id?: number; body: MaterialRequest }) => saveRecord<Material>('/masters/materials', form),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['masters', 'materials'] }),
   })
 }

@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
-import { App, Button, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Switch } from 'antd'
+import { App, Col, Form, Input, InputNumber, Row, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { applyFieldErrors, errorMessage } from '../../../api/errors'
+import { useErrorToast } from '../../../components/useErrorToast'
+import FormDrawer, { ActiveField } from '../../../components/FormDrawer'
 import type { Material, MaterialGroup, MaterialRequest, UnitOfMeasure } from '../../../api/types'
 import { blankToUndefined, toUpper } from '../../../api/validation'
-import { useDrawerSize } from '../../../components/useDrawerSize'
 import { useMasterList } from '../masterApi'
 import { useSaveMaterial } from './api'
 
@@ -14,7 +14,7 @@ const HSN = /^[0-9]{4,8}$/
 export default function MaterialFormDrawer({ open, material, onClose }: { open: boolean; material?: Material; onClose: () => void }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
-  const drawerSize = useDrawerSize(600)
+  const { showFormError } = useErrorToast()
   const [form] = Form.useForm<MaterialRequest>()
   const save = useSaveMaterial()
   const groups = useMasterList<MaterialGroup>('material-groups', open)
@@ -43,7 +43,7 @@ export default function MaterialFormDrawer({ open, material, onClose }: { open: 
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      if (!applyFieldErrors(form, err)) message.error(errorMessage(err, t('common.somethingWrong')))
+      showFormError(form, err)
     }
   }
 
@@ -51,21 +51,8 @@ export default function MaterialFormDrawer({ open, material, onClose }: { open: 
   const searchable = { optionFilterProp: 'label' }
 
   return (
-    <Drawer
-      title={material ? t('material.edit') : t('material.new')}
-      open={open}
-      onClose={onClose}
-      size={drawerSize}
-      destroyOnHidden
-      extra={
-        <Space>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t('common.save')}
-          </Button>
-        </Space>
-      }
-    >
+    <FormDrawer title={material ? t('material.edit') : t('material.new')} open={open} width={600} form={form} saving={save.isPending}
+      onClose={onClose}>
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Row gutter={16}>
           <Col xs={24} sm={10}>
@@ -108,10 +95,8 @@ export default function MaterialFormDrawer({ open, material, onClose }: { open: 
         <Form.Item name="description" label={t('design.description')}>
           <Input.TextArea rows={2} maxLength={255} showCount />
         </Form.Item>
-        <Form.Item name="active" label={t('common.status')} valuePropName="checked">
-          <Switch checkedChildren={t('common.active')} unCheckedChildren={t('common.inactive')} />
-        </Form.Item>
+        <ActiveField />
       </Form>
-    </Drawer>
+    </FormDrawer>
   )
 }

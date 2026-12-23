@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
-import { Button, Form, InputNumber, Select, type FormInstance } from 'antd'
+import { Button, Form, Select, type FormInstance } from 'antd'
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
+import NumberInput from '../../components/NumberInput'
 import { qty } from '../store/format'
 import { useSpareGodowns, useSpares, useSpareStock } from './maintenanceApi'
 
@@ -62,8 +63,8 @@ export default function SparesField({ form, plantId }: { form: FormInstance; pla
                     <Select options={(godowns.data ?? []).map((g) => ({ value: g.id, label: g.name }))} placeholder={t('maint.godown')} />
                   </Form.Item>
                   <Form.Item name={[field.name, 'quantity']} rules={[required]}>
-                    <InputNumber<number> min={0} precision={unit?.decimals ?? 3} suffix={unit?.unit} style={{ width: '100%' }}
-                      placeholder={t('maint.qty')} inputMode="decimal" />
+                    <NumberInput precision={unit?.decimals ?? 3} suffix={unit?.unit}
+                      placeholder={t('maint.qty')} />
                   </Form.Item>
                   <Button type="text" danger icon={<MinusCircleOutlined />} aria-label={t('common.delete')} onClick={() => remove(field.name)} />
                 </div>

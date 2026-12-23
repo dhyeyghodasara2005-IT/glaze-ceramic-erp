@@ -7,8 +7,8 @@ import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
 import { useOpenFromUrl } from '../../components/useOpenFromUrl'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import type { CostRate } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import { fmt } from '../dashboard/charts'
@@ -20,6 +20,7 @@ import CostRateDrawer from './CostRateDrawer'
 export default function CostRatesPage() {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can, currentPlant } = useAuth()
   const canManage = can('COST_MANAGE')
   const unit = useUnit()
@@ -47,7 +48,7 @@ export default function CostRatesPage() {
       await remove.mutateAsync(id)
       message.success(t('costing.rateDeleted'))
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

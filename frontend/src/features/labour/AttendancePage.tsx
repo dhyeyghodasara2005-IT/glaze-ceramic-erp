@@ -6,8 +6,8 @@ import dayjs from 'dayjs'
 import PageHeader from '../../components/PageHeader'
 import EmptyState from '../../components/EmptyState'
 import { FadeIn } from '../../components/motion'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
 import { ATTENDANCE_STATUSES, DEPARTMENTS, type AttendanceRow, type AttendanceStatus, type Department } from '../../api/types'
 import NoPlant from '../store/NoPlant'
 import { useAttendance, useSaveAttendance } from './labourApi'
@@ -36,6 +36,7 @@ const worked = (s: AttendanceStatus | null) => s === 'PRESENT' || s === 'HALF'
 export default function AttendancePage() {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const { can, currentPlant } = useAuth()
   const mayMark = can('ATTENDANCE_ENTRY')
   const [date, setDate] = useState<string>()       // none = today's production date, as the server says
@@ -106,7 +107,7 @@ export default function AttendancePage() {
       message.success(t('labour.savedN', { count: changed.length }))
       setEdits({})
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 

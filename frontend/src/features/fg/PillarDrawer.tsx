@@ -3,9 +3,11 @@ import { App, Button, Drawer, Form, InputNumber, Segmented, Select, Switch, Tabl
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useDrawerSize } from '../../components/useDrawerSize'
+import { useErrorToast } from '../../components/useErrorToast'
 import { useAuth } from '../../auth/AuthContext'
-import { errorMessage } from '../../api/errors'
-import { PILLAR_KINDS, PILLAR_ZONES, type FgStockRow, type GodownMapPillar, type PillarKind, type PillarZone } from '../../api/types'
+import {
+  PILLAR_KINDS, PILLAR_ZONES, type FgStockRow, type GodownMapPillar, type PillarKind, type PillarZone,
+} from '../../api/types'
 import { qty } from '../store/format'
 import { useUpdatePillar } from './fgApi'
 
@@ -25,6 +27,7 @@ export default function PillarDrawer({ pillar, godownCode, onClose }: {
 }) {
   const { t } = useTranslation()
   const { message } = App.useApp()
+  const { showError } = useErrorToast()
   const drawerSize = useDrawerSize(560)
   const { can } = useAuth()
   const update = useUpdatePillar()
@@ -47,7 +50,7 @@ export default function PillarDrawer({ pillar, godownCode, onClose }: {
       message.success(t('common.saved'))
       onClose()
     } catch (err) {
-      message.error(errorMessage(err, t('common.somethingWrong')))
+      showError(err)
     }
   }
 
