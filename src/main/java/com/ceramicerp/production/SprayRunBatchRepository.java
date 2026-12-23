@@ -1,6 +1,6 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.store.DocStatus;
+import com.ceramicerp.common.DocStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

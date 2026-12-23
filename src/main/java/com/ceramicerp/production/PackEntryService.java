@@ -1,6 +1,10 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
+import com.ceramicerp.common.Entities;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -13,7 +17,6 @@ import com.ceramicerp.master.Grade;
 import com.ceramicerp.master.GradeRepository;
 import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.master.MachineType;
-import com.ceramicerp.master.Shift;
 import com.ceramicerp.master.ShiftService;
 import com.ceramicerp.numbering.DocumentNumberService;
 import com.ceramicerp.organization.Plant;
@@ -23,29 +26,24 @@ import com.ceramicerp.production.dto.PackEntryRequest;
 import com.ceramicerp.production.dto.PackEntryResponse;
 import com.ceramicerp.production.dto.PackEntrySummary;
 import com.ceramicerp.production.dto.PackLineRequest;
-import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.ceramicerp.production.ProductionRules.pct;
-import static com.ceramicerp.production.ProductionRules.requireActiveIfChanged;
 import static com.ceramicerp.production.ProductionRules.requireMachine;
 import static com.ceramicerp.production.ProductionRules.requireNotFuture;
+import static com.ceramicerp.production.ProductionRules.requireShift;
 import static com.ceramicerp.production.ProductionRules.sqm;
 import static com.ceramicerp.production.ProductionRules.sqmPerTile;
 
@@ -59,7 +57,6 @@ import static com.ceramicerp.production.ProductionRules.sqmPerTile;
 @RequiredArgsConstructor
 public class PackEntryService {
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
 
     private final PackEntryRepository entryRepository;
     private final ProductionLotRepository lotRepository;
@@ -69,14 +66,15 @@ public class PackEntryService {
     private final FgStockService fgStockService;
     private final PlantService plantService;
     private final ShiftService shiftService;
+    private final LotService lotService;
     private final DocumentNumberService numberService;
 
     @Transactional(readOnly = true)
     public PageResponse<PackEntrySummary> search(Long plantId, DocStatus status, LocalDate from, LocalDate to,
                                                  String search, int page, int size) {
         PlantAccess.require(plantId);
-        return PageResponse.of(entryRepository.search(plantId, status, from, to, ProductionRules.pattern(search),
-                        ProductionRules.page(page, size)),
+        return PageResponse.of(entryRepository.search(plantId, status, from, to, Text.likePattern(search),
+                        Pages.newestFirst(page, size, "prodDate")),
                 e -> PackEntrySummary.from(e, sqm(e.getPiecesPacked(), sqmPerTile(e.getLot().getDesign().getTileSize()))));
     }
 
@@ -87,8 +85,7 @@ public class PackEntryService {
 
     @Transactional
     public PackEntryResponse create(PackEntryRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         PackEntry entry = new PackEntry();
         entry.setPlant(plant);
         apply(entry, req);
@@ -99,7 +96,7 @@ public class PackEntryService {
     @Transactional
     public PackEntryResponse update(Long id, PackEntryRequest req) {
         PackEntry entry = find(id);
-        requireDraft(entry, "edited");
+        entry.requireDraft("edited");
         if (!entry.getPlant().getId().equals(req.plantId())) {
             throw new BusinessException("An entry can't be moved to another plant");
         }
@@ -110,15 +107,15 @@ public class PackEntryService {
     @Transactional
     public void deleteDraft(Long id) {
         PackEntry entry = find(id);
-        requireDraft(entry, "deleted");
+        entry.requireDraft("deleted");
         entryRepository.delete(entry);
     }
 
     @Transactional
     public PackEntryResponse post(Long id) {
         PackEntry entry = find(id);
-        requireDraft(entry, "posted");
-        requireLotUsable(entry.getLot());
+        entry.requireDraft("posted");
+        entry.getLot().requireUsable();
         requireNotFuture(entry.getProdDate());
         for (PackEntryLine line : entry.getLines()) {
             if (line.getPillar() == null) {      // a draft saved before pillars existed
@@ -126,9 +123,7 @@ public class PackEntryService {
             }
         }
         entry.setEntryNo(numberService.next(entry.getPlant(), ProductionDocType.PACK_ENTRY, entry.getProdDate()));
-        entry.setStatus(DocStatus.POSTED);
-        entry.setPostedAt(Instant.now());
-        entry.setPostedBy(CurrentUser.get().getUsername());
+        entry.markPosted();
         // the boxes go into finished-goods stock, each row at its pillar
         fgStockService.applyAll(movements(entry, 1),
                 new FgStockService.Source(FgSource.PACK, entry.getId(), entry.getEntryNo(), entry.getProdDate(), false));
@@ -139,17 +134,12 @@ public class PackEntryService {
     @Transactional
     public PackEntryResponse cancel(Long id, String reason) {
         PackEntry entry = find(id);
-        if (entry.getStatus() != DocStatus.POSTED) {
-            throw new BusinessException("Only a posted entry can be cancelled");
-        }
+        entry.requirePosted("entry");
         // Take the boxes back out of stock. If some have moved on since (broken, regraded, dispatched),
         // the engine refuses: those movements have to be undone first.
         fgStockService.applyAll(movements(entry, -1),
-                new FgStockService.Source(FgSource.PACK, entry.getId(), entry.getEntryNo(), LocalDate.now(ProductionRules.PLANT_ZONE), true));
-        entry.setStatus(DocStatus.CANCELLED);
-        entry.setCancelledAt(Instant.now());
-        entry.setCancelledBy(CurrentUser.get().getUsername());
-        entry.setCancelReason(reason.trim());
+                new FgStockService.Source(FgSource.PACK, entry.getId(), entry.getEntryNo(), PlantTime.today(), true));
+        entry.markCancelled(reason);
         return toResponse(entry);
     }
 
@@ -165,19 +155,6 @@ public class PackEntryService {
         PackEntry entry = entryRepository.findWithDetailsById(id).orElseThrow(() -> new NotFoundException("Pack entry", id));
         PlantAccess.require(entry.getPlant().getId());
         return entry;
-    }
-
-    private static void requireDraft(PackEntry entry, String action) {
-        if (entry.getStatus() != DocStatus.DRAFT) {
-            throw new BusinessException("Only a draft can be " + action + ". " + entry.getEntryNo() + " is "
-                    + entry.getStatus().name().toLowerCase(Locale.ROOT));
-        }
-    }
-
-    private static void requireLotUsable(ProductionLot lot) {
-        if (lot.getStatus() == LotStatus.CANCELLED) {
-            throw new BusinessException("Lot " + lot.getLotNo() + " is cancelled");
-        }
     }
 
     /** The pillar must be in this plant, and open (unless this draft already had it). */
@@ -213,20 +190,11 @@ public class PackEntryService {
     }
 
     private void apply(PackEntry entry, PackEntryRequest req) {
-        ProductionLot lot = lotRepository.findWithDetailsById(req.lotId())
-                .filter(l -> l.getPlant().getId().equals(entry.getPlant().getId()))
-                .orElseThrow(() -> new NotFoundException("Design lot", req.lotId()));
-        requireLotUsable(lot);
-        requireNotFuture(req.prodDate());
-        if (req.prodDate().isBefore(lot.getOpenedDate())) {
-            throw new BusinessException("The date can't be before the lot started (" + lot.getOpenedDate().format(DAY) + ")");
-        }
+        ProductionLot lot = lotService.forEntry(req.lotId(), entry.getPlant(), req.prodDate());
         entry.setLot(lot);
         entry.setProdDate(req.prodDate());
 
-        Shift shift = shiftService.find(req.shiftId());
-        requireActiveIfChanged(shift.isActive(), entry.getShift(), shift, "Shift " + shift.getCode());
-        entry.setShift(shift);
+        entry.setShift(requireShift(shiftService, req.shiftId(), entry.getShift()));
         entry.setMachine(requireMachine(machineRepository, req.machineId(), entry.getPlant(), MachineType.SORTING_LINE,
                 entry.getMachine()));
 
@@ -236,14 +204,23 @@ public class PackEntryService {
             throw new BusinessException("Size " + size.getCode() + " has no pieces per box. Set it under Setup -> Sizes.");
         }
 
+        applyLines(entry, req.lines(), perBox);
+        int broken = req.broken() == null ? 0 : req.broken();
+        entry.setBroken(broken);
+        entry.setTilesSorted(entry.getPiecesPacked() + broken);
+        entry.setRemarks(Text.trimToNull(req.remarks()));
+    }
+
+    /** Replaces the rows, and adds up their boxes and pieces. */
+    private void applyLines(PackEntry entry, List<PackLineRequest> rows, int perBox) {
         // A grade or pillar that was already on this draft may stay even if it has been made inactive since.
         Set<Long> gradesBefore = entry.getLines().stream().map(l -> l.getGrade().getId()).collect(Collectors.toSet());
         Set<Long> pillarsBefore = entry.getLines().stream().filter(l -> l.getPillar() != null)
                 .map(l -> l.getPillar().getId()).collect(Collectors.toSet());
-        Map<Long, Grade> grades = gradeRepository.findAllById(req.lines().stream().map(PackLineRequest::gradeId).toList())
-                .stream().collect(Collectors.toMap(Grade::getId, Function.identity()));
-        Map<Long, FgPillar> pillars = pillarRepository.findByIdIn(req.lines().stream().map(PackLineRequest::pillarId).toList())
-                .stream().collect(Collectors.toMap(FgPillar::getId, Function.identity()));
+        Map<Long, Grade> grades = Entities.byId(gradeRepository.findAllById(
+                rows.stream().map(PackLineRequest::gradeId).toList()));
+        Map<Long, FgPillar> pillars = Entities.byId(pillarRepository.findByIdIn(
+                rows.stream().map(PackLineRequest::pillarId).toList()));
 
         entry.getLines().clear();
         if (entry.getId() != null) {
@@ -255,7 +232,7 @@ public class PackEntryService {
         int lineNo = 0;
         int boxes = 0;
         int pieces = 0;
-        for (PackLineRequest row : req.lines()) {
+        for (PackLineRequest row : rows) {
             Grade grade = grades.get(row.gradeId());
             if (grade == null) {
                 throw new NotFoundException("Grade", row.gradeId());
@@ -287,11 +264,7 @@ public class PackEntryService {
             pieces += line.getPieces();
         }
 
-        int broken = req.broken() == null ? 0 : req.broken();
         entry.setBoxes(boxes);
         entry.setPiecesPacked(pieces);
-        entry.setBroken(broken);
-        entry.setTilesSorted(pieces + broken);
-        entry.setRemarks(Text.trimToNull(req.remarks()));
     }
 }

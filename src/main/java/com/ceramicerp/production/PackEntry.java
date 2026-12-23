@@ -1,15 +1,12 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.PostedDocument;
 import com.ceramicerp.master.Machine;
 import com.ceramicerp.master.Shift;
 import com.ceramicerp.organization.Plant;
-import com.ceramicerp.store.DocStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -18,10 +15,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +29,7 @@ import java.util.List;
 @Setter
 @Entity
 @Table(name = "pack_entries")
-public class PackEntry extends BaseEntity {
+public class PackEntry extends PostedDocument {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -60,11 +54,6 @@ public class PackEntry extends BaseEntity {
     @JoinColumn(name = "machine_id", nullable = false)
     private Machine machine;
 
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(nullable = false, length = 20)
-    private DocStatus status = DocStatus.DRAFT;
-
     /** piecesPacked + broken: every tile that came off the polishing line into sorting. */
     @Column(nullable = false)
     private int tilesSorted;
@@ -81,20 +70,13 @@ public class PackEntry extends BaseEntity {
     @Column(length = 500)
     private String remarks;
 
-    private Instant postedAt;
-
-    @Column(length = 100)
-    private String postedBy;
-
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
-
     /** orphanRemoval: a row taken out of this list is deleted from the database. */
     @OneToMany(mappedBy = "entry", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("lineNo ASC")
     private List<PackEntryLine> lines = new ArrayList<>();
+
+    @Override
+    protected String documentNo() {
+        return entryNo;
+    }
 }

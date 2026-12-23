@@ -1,5 +1,6 @@
 package com.ceramicerp.labour;
 
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -22,7 +23,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -44,7 +44,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AttendanceService {
 
-    static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     private final AttendanceRepository attendanceRepository;
@@ -72,7 +71,7 @@ public class AttendanceService {
                 .filter(w -> marks.containsKey(w.getId()) || onRolls(w, day))
                 .map(w -> row(w, marks.get(w.getId())))
                 .toList();
-        LocalDateTime now = LocalDateTime.now(PLANT_ZONE);
+        LocalDateTime now = PlantTime.now();
         Long shiftNow = shiftService.current(now).filter(c -> c.prodDate().equals(day)).map(c -> c.shift().getId()).orElse(null);
         List<AttendanceSheet.ShiftOption> shifts = shiftRepository.findByActiveTrueOrderBySortOrderAscCodeAsc().stream()
                 .map(s -> new AttendanceSheet.ShiftOption(s.getId(), s.getCode(), s.getName()))
@@ -86,8 +85,7 @@ public class AttendanceService {
      */
     @Transactional
     public AttendanceSheet save(AttendanceRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         LocalDate day = req.date();
         if (day.isAfter(today())) {
             throw new BusinessException("Attendance can't be marked for a day that hasn't started");
@@ -225,7 +223,7 @@ public class AttendanceService {
 
     /** The production date running now: the night shift after midnight still belongs to yesterday. */
     public LocalDate today() {
-        LocalDateTime now = LocalDateTime.now(PLANT_ZONE);
+        LocalDateTime now = PlantTime.now();
         return shiftService.current(now).map(ShiftService.CurrentShift::prodDate).orElse(now.toLocalDate());
     }
 

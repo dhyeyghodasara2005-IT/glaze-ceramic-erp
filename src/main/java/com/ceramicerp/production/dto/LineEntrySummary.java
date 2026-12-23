@@ -1,8 +1,8 @@
 package com.ceramicerp.production.dto;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.production.LineEntry;
 import com.ceramicerp.production.LineStage;
-import com.ceramicerp.store.DocStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

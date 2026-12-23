@@ -18,7 +18,7 @@ import java.math.BigDecimal;
 @Setter
 @Entity
 @Table(name = "store_document_lines")
-public class StoreDocumentLine extends BaseEntity {
+public class StoreDocumentLine extends BaseEntity implements StoreLine {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "document_id", nullable = false)

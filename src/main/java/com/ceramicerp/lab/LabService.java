@@ -1,6 +1,10 @@
 package com.ceramicerp.lab;
 
+import com.ceramicerp.common.DocStatus;
+import com.ceramicerp.common.Entities;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.PlantTime;
+import com.ceramicerp.common.Ratios;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -18,7 +22,6 @@ import com.ceramicerp.master.Material;
 import com.ceramicerp.master.MaterialRepository;
 import com.ceramicerp.numbering.DocumentNumberService;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import com.ceramicerp.store.GrnCheck;
 import com.ceramicerp.store.StoreDocType;
 import com.ceramicerp.store.StoreDocument;
@@ -34,12 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -55,7 +56,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class LabService implements GrnCheck {
 
-    private static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
     /** The result found for this test is written on the GRN lines as their moisture %. */
     static final String MOISTURE = "MOIST";
     private static final int SUPPLIER_DAYS = 30;
@@ -94,8 +94,8 @@ public class LabService implements GrnCheck {
     @Transactional
     public List<LabParameterResponse> saveParameters(Long materialId, LabParametersRequest req) {
         Material material = materialRepository.findById(materialId).orElseThrow(() -> new NotFoundException("Material", materialId));
-        Map<Long, LabParameter> existing = parameterRepository.findByMaterialIdOrderBySortOrderAscIdAsc(materialId).stream()
-                .collect(Collectors.toMap(LabParameter::getId, Function.identity()));
+        Map<Long, LabParameter> existing = Entities.byId(
+                parameterRepository.findByMaterialIdOrderBySortOrderAscIdAsc(materialId));
         Map<String, LabParameter> byCode = existing.values().stream()
                 .collect(Collectors.toMap(LabParameter::getCode, Function.identity()));
         Set<String> codes = new HashSet<>();
@@ -170,12 +170,12 @@ public class LabService implements GrnCheck {
             throw new BusinessException("GRN " + grn.getDocNo() + " is posted: its lab result can't change any more");
         }
         Material material = onGrn(grn, req.materialId());
-        Map<Long, LabParameter> params = parameterRepository.findByMaterialIdAndActiveTrueOrderBySortOrderAscIdAsc(material.getId())
-                .stream().collect(Collectors.toMap(LabParameter::getId, Function.identity()));
+        Map<Long, LabParameter> params = Entities.byId(
+                parameterRepository.findByMaterialIdAndActiveTrueOrderBySortOrderAscIdAsc(material.getId()));
         if (params.isEmpty()) {
             throw new BusinessException(material.getName() + " has no lab tests set up");
         }
-        LocalDate today = LocalDate.now(PLANT_ZONE);
+        LocalDate today = PlantTime.today();
         if (req.testedOn().isAfter(today)) {
             throw new BusinessException("It can't be tested in the future");
         }
@@ -261,7 +261,7 @@ public class LabService implements GrnCheck {
     public PageResponse<LabTestSummary> search(Long plantId, LabVerdict verdict, Long materialId, LocalDate from,
                                                LocalDate to, String search, int page, int size) {
         PlantAccess.require(plantId);
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+        String pattern = Text.likePattern(search);
         var result = testRepository.search(plantId, verdict, materialId, from, to, pattern,
                 PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Order.desc("testedOn"), Sort.Order.desc("id"))));
         return PageResponse.of(result, LabService::summary);
@@ -271,18 +271,18 @@ public class LabService implements GrnCheck {
     @Transactional(readOnly = true)
     public LabOverview overview(Long plantId) {
         PlantAccess.require(plantId);
-        LocalDate today = LocalDate.now(PLANT_ZONE);
+        LocalDate today = PlantTime.today();
         List<LabOverview.SupplierQuality> suppliers = testRepository.perSupplier(plantId, today.minusDays(SUPPLIER_DAYS - 1), today)
                 .stream()
                 .map(r -> {
                     int tested = ((Number) r[2]).intValue();
                     int rejected = r[3] == null ? 0 : ((Number) r[3]).intValue();
-                    return new LabOverview.SupplierQuality((Long) r[0], (String) r[1], tested, rejected, pct(rejected, tested));
+                    return new LabOverview.SupplierQuality((Long) r[0], (String) r[1], tested, rejected, Ratios.pct(rejected, tested, 1));
                 })
                 .toList();
         int tested = suppliers.stream().mapToInt(LabOverview.SupplierQuality::tested).sum();
         int rejected = suppliers.stream().mapToInt(LabOverview.SupplierQuality::rejected).sum();
-        return new LabOverview(waiting(plantId).size(), tested, rejected, pct(rejected, tested), suppliers);
+        return new LabOverview(waiting(plantId).size(), tested, rejected, Ratios.pct(rejected, tested, 1), suppliers);
     }
 
     /** Where each material of a GRN stands with the lab (only the materials that need a test). */
@@ -392,7 +392,4 @@ public class LabService implements GrnCheck {
                 t.getOutOfRange());
     }
 
-    private static BigDecimal pct(int part, int whole) {
-        return whole == 0 ? null : BigDecimal.valueOf(part * 100L).divide(BigDecimal.valueOf(whole), 1, RoundingMode.HALF_UP);
-    }
 }

@@ -1,6 +1,9 @@
 package com.ceramicerp.sales;
 
+import com.ceramicerp.common.Entities;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -20,16 +23,11 @@ import com.ceramicerp.sales.dto.SalesOrderSummary;
 import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,8 +48,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SalesOrderService {
 
-    /** The plants are in India: "today" is Indian time, whatever zone the server runs in. */
-    private static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final SalesOrderRepository orderRepository;
     private final ProductAliasRepository aliasRepository;
@@ -66,9 +62,8 @@ public class SalesOrderService {
     public PageResponse<SalesOrderSummary> search(Long plantId, SalesOrderStatus status, SalesOrderType type,
                                                   LocalDate from, LocalDate to, String search, int page, int size) {
         PlantAccess.require(plantId);
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
-                Sort.by(Sort.Order.desc("slipDate"), Sort.Order.desc("id")));
+        String pattern = Text.likePattern(search);
+        var pageable = Pages.newestFirst(page, size, "slipDate");
         return PageResponse.of(orderRepository.search(plantId, status, type, from, to, pattern, pageable),
                 SalesOrderSummary::from);
     }
@@ -80,8 +75,7 @@ public class SalesOrderService {
 
     @Transactional
     public SalesOrderResponse create(SalesOrderRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         SalesOrder order = new SalesOrder();
         order.setPlant(plant);
         order.setSource(OrderSource.TYPED);
@@ -166,9 +160,7 @@ public class SalesOrderService {
             throw new BusinessException("Only a confirmed order can be cancelled. Delete a draft instead.");
         }
         order.setStatus(SalesOrderStatus.CANCELLED);
-        order.setCancelledAt(Instant.now());
-        order.setCancelledBy(CurrentUser.get().getUsername());
-        order.setCancelReason(reason.trim());
+        order.markCancelled(reason);
         return view.of(order);
     }
 
@@ -236,10 +228,8 @@ public class SalesOrderService {
                 .map(Design::getId).collect(Collectors.toSet());
         Set<Long> gradesBefore = order.getLines().stream().map(SalesOrderLine::getGrade).filter(Objects::nonNull)
                 .map(Grade::getId).collect(Collectors.toSet());
-        Map<Long, Design> designs = byId(designRepository.findAllById(nonNull(req.lines(), SalesLineRequest::designId)),
-                Design::getId);
-        Map<Long, Grade> grades = byId(gradeRepository.findAllById(nonNull(req.lines(), SalesLineRequest::gradeId)),
-                Grade::getId);
+        Map<Long, Design> designs = Entities.byId(designRepository.findAllById(nonNull(req.lines(), SalesLineRequest::designId)));
+        Map<Long, Grade> grades = Entities.byId(gradeRepository.findAllById(nonNull(req.lines(), SalesLineRequest::gradeId)));
 
         // No unique key on the lines, so the old rows can simply be replaced (no flush needed, unlike PackEntryService).
         order.getLines().clear();
@@ -316,7 +306,7 @@ public class SalesOrderService {
     }
 
     private static void requireNotFuture(LocalDate date, String what) {
-        if (date.isAfter(LocalDate.now(PLANT_ZONE))) {
+        if (date.isAfter(PlantTime.today())) {
             throw new BusinessException("The " + what + " can't be in the future");
         }
     }
@@ -331,9 +321,5 @@ public class SalesOrderService {
 
     private static List<Long> nonNull(List<SalesLineRequest> rows, Function<SalesLineRequest, Long> field) {
         return rows.stream().map(field).filter(Objects::nonNull).distinct().toList();
-    }
-
-    private static <T> Map<Long, T> byId(Collection<T> items, Function<T, Long> id) {
-        return items.stream().collect(Collectors.toMap(id, Function.identity()));
     }
 }

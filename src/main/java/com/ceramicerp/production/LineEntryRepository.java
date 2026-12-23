@@ -1,7 +1,7 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.production.dto.StageTotals;
-import com.ceramicerp.store.DocStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -45,7 +45,7 @@ public interface LineEntryRepository extends JpaRepository<LineEntry, Long> {
             select new com.ceramicerp.production.dto.StageTotals(e.lot.id, e.stage, count(e), sum(e.tilesIn),
                    sum(e.rejects), sum(e.gasScm))
             from LineEntry e
-            where e.lot.id in :lotIds and e.status = com.ceramicerp.store.DocStatus.POSTED
+            where e.lot.id in :lotIds and e.status = com.ceramicerp.common.DocStatus.POSTED
             group by e.lot.id, e.stage
             """)
     List<StageTotals> totalsForLots(@Param("lotIds") Collection<Long> lotIds);
@@ -63,7 +63,7 @@ public interface LineEntryRepository extends JpaRepository<LineEntry, Long> {
     @Query("""
             select g from LineEntry g
             where g.plant.id = :plantId and g.stage = com.ceramicerp.production.LineStage.GLAZE
-              and g.status = com.ceramicerp.store.DocStatus.POSTED and g.prodDate between :from and :to
+              and g.status = com.ceramicerp.common.DocStatus.POSTED and g.prodDate between :from and :to
             """)
     List<LineEntry> findPostedGlazeBetween(@Param("plantId") Long plantId, @Param("from") LocalDate from,
                                            @Param("to") LocalDate to);

@@ -1,9 +1,9 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.CancellableEntity;
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.master.Shift;
 import com.ceramicerp.organization.Plant;
-import com.ceramicerp.store.DocStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,7 +18,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 
 /**
@@ -30,7 +29,7 @@ import java.time.LocalDate;
 @Setter
 @Entity
 @Table(name = "lot_checks")
-public class LotCheck extends BaseEntity {
+public class LotCheck extends CancellableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -89,11 +88,4 @@ public class LotCheck extends BaseEntity {
 
     @Column(length = 500)
     private String remarks;
-
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
 }

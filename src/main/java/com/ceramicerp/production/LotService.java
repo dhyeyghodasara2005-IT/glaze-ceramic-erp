@@ -1,6 +1,9 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -30,12 +33,9 @@ import com.ceramicerp.production.dto.PressEntrySummary;
 import com.ceramicerp.production.dto.StageTotals;
 import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,9 +54,9 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.ceramicerp.production.ProductionRules.pct;
-import static com.ceramicerp.production.ProductionRules.requireActiveIfChanged;
 import static com.ceramicerp.production.ProductionRules.requireMachine;
 import static com.ceramicerp.production.ProductionRules.requireNotFuture;
+import static com.ceramicerp.production.ProductionRules.requireShift;
 import static com.ceramicerp.production.ProductionRules.sqm;
 import static com.ceramicerp.production.ProductionRules.sqmPerTile;
 
@@ -90,9 +90,8 @@ public class LotService {
     public PageResponse<LotSummary> search(Long plantId, LotStatus status, LocalDate from, LocalDate to, String search,
                                            int page, int size) {
         PlantAccess.require(plantId);
-        Page<ProductionLot> lots = lotRepository.search(plantId, status, from, to, ProductionRules.pattern(search),
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
-                        Sort.by(Sort.Order.desc("openedAt"), Sort.Order.desc("id"))));
+        Page<ProductionLot> lots = lotRepository.search(plantId, status, from, to, Text.likePattern(search),
+                Pages.newestFirst(page, size, "openedAt"));
         return new PageResponse<>(summaries(lots.getContent()), lots.getNumber(), lots.getSize(),
                 lots.getTotalElements(), lots.getTotalPages());
     }
@@ -112,11 +111,9 @@ public class LotService {
     /** Start a design on a printer. */
     @Transactional
     public LotResponse open(LotOpenRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         requireNotFuture(req.openedDate());
-        Shift shift = shiftService.find(req.shiftId());
-        requireActiveIfChanged(shift.isActive(), null, shift, "Shift " + shift.getCode());
+        Shift shift = requireShift(shiftService, req.shiftId(), null);
         Machine printer = requireMachine(machineRepository, req.printerId(), plant, MachineType.DIGITAL_PRINTER, null);
         Design design = designRepository.findWithDetailsById(req.designId())
                 .orElseThrow(() -> new NotFoundException("Design", req.designId()));
@@ -167,15 +164,29 @@ public class LotService {
             throw new BusinessException(lot.getLotNo() + " has posted glaze entries. Cancel them first.");
         }
         lot.setStatus(LotStatus.CANCELLED);
-        lot.setCancelledAt(Instant.now());
-        lot.setCancelledBy(CurrentUser.get().getUsername());
-        lot.setCancelReason(reason.trim());
+        lot.markCancelled(reason);
         return toResponse(lot);
     }
 
     ProductionLot find(Long id) {
         ProductionLot lot = lotRepository.findWithDetailsById(id).orElseThrow(() -> new NotFoundException("Design lot", id));
         PlantAccess.require(lot.getPlant().getId());
+        return lot;
+    }
+
+    /**
+     * The lot an entry is made for: a lot of the same plant that isn't cancelled, and a date from the day it started
+     * up to today.
+     */
+    ProductionLot forEntry(Long id, Plant plant, LocalDate date) {
+        ProductionLot lot = lotRepository.findWithDetailsById(id)
+                .filter(l -> l.getPlant().getId().equals(plant.getId()))
+                .orElseThrow(() -> new NotFoundException("Design lot", id));
+        lot.requireUsable();
+        requireNotFuture(date);
+        if (date.isBefore(lot.getOpenedDate())) {
+            throw new BusinessException("The date can't be before the lot started (" + lot.getOpenedDate().format(PlantTime.DAY) + ")");
+        }
         return lot;
     }
 

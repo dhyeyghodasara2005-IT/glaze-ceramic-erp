@@ -1,6 +1,6 @@
 package com.ceramicerp.master;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.Entities;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -14,7 +14,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Body recipes: unique codes, at least one material, each material only once. */
@@ -76,9 +75,8 @@ public class BodyRecipeService {
         }
 
         Set<Long> oldMaterials = recipe.getLines().stream().map(l -> l.getMaterial().getId()).collect(Collectors.toSet());
-        Map<Long, Material> materials = materialRepository.findAllById(
-                        req.lines().stream().map(BodyRecipeRequest.Line::materialId).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(BaseEntity::getId, Function.identity()));
+        Map<Long, Material> materials = Entities.byId(materialRepository.findAllById(
+                req.lines().stream().map(BodyRecipeRequest.Line::materialId).collect(Collectors.toSet())));
 
         recipe.getLines().clear();
         Set<Long> seen = new HashSet<>();
@@ -93,8 +91,8 @@ public class BodyRecipeService {
             if (!seen.add(material.getId())) {
                 throw new BusinessException(material.getCode() + " is in the recipe twice");
             }
-            MasterRules.requireActiveIfChanged(material.isActive(),
-                    oldMaterials.contains(material.getId()) ? material : null, material, "Material", material.getCode());
+            Entities.requireActiveIfChanged(material.isActive(),
+                    oldMaterials.contains(material.getId()) ? material : null, material, "Material " + material.getCode());
 
             BodyRecipeLine line = new BodyRecipeLine();
             line.setRecipe(recipe);

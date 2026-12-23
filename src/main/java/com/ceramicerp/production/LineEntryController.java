@@ -1,11 +1,11 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.common.PageResponse;
 import com.ceramicerp.production.dto.LineEntryRequest;
 import com.ceramicerp.production.dto.LineEntryResponse;
 import com.ceramicerp.production.dto.LineEntrySummary;
 import com.ceramicerp.production.dto.LineOverview;
-import com.ceramicerp.store.DocStatus;
 import com.ceramicerp.store.dto.CancelRequest;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

@@ -1,5 +1,6 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.master.Grade;
 import com.ceramicerp.master.GradeRepository;
 import com.ceramicerp.production.dto.CurrentShiftResponse;
@@ -8,7 +9,6 @@ import com.ceramicerp.production.dto.GradeCount;
 import com.ceramicerp.production.dto.LotCount;
 import com.ceramicerp.production.dto.LotFlow;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

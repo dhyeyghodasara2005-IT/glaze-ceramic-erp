@@ -31,7 +31,7 @@ public interface LabTestRepository extends JpaRepository<LabTest, Long> {
             select l from StoreDocumentLine l join fetch l.document d join fetch l.material m join fetch m.unit
                  left join fetch d.supplier
             where d.plant.id = :plantId and d.docType = com.ceramicerp.store.StoreDocType.GRN
-              and d.status = com.ceramicerp.store.DocStatus.DRAFT
+              and d.status = com.ceramicerp.common.DocStatus.DRAFT
               and exists (select p.id from LabParameter p where p.material = m and p.active = true)
               and not exists (select t.id from LabTest t where t.document = d and t.material = m)
             order by d.createdAt, d.id, l.lineNo

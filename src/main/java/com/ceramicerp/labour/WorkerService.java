@@ -1,5 +1,6 @@
 package com.ceramicerp.labour;
 
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -16,9 +17,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -41,7 +40,7 @@ public class WorkerService {
     @Transactional(readOnly = true)
     public List<WorkerResponse> list(Long plantId, Boolean active, Long contractorId, Department department, String search) {
         PlantAccess.require(plantId);
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+        String pattern = Text.likePattern(search);
         return workerRepository.search(plantId, active, contractorId, department, pattern).stream()
                 .map(WorkerResponse::from)
                 .toList();
@@ -54,8 +53,7 @@ public class WorkerService {
 
     @Transactional
     public WorkerResponse create(WorkerRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         String code = Text.upperOrNull(req.code());
         if (code == null) {
             code = nextCode(plant.getId());
@@ -125,7 +123,7 @@ public class WorkerService {
                 : workerRepository.existsByPlantIdAndDeviceIdIgnoreCaseAndIdNot(plantId, deviceId, w.getId()))) {
             throw new BusinessException("Fingerprint number " + deviceId + " is already given to another worker");
         }
-        if (req.joinedOn() != null && req.joinedOn().isAfter(LocalDate.now(AttendanceService.PLANT_ZONE))) {
+        if (req.joinedOn() != null && req.joinedOn().isAfter(PlantTime.today())) {
             throw new BusinessException("The joining date can't be in the future");
         }
         w.setName(req.name().trim());

@@ -1,6 +1,6 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.store.DocStatus;
+import com.ceramicerp.common.DocStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -42,7 +42,7 @@ public interface LotCheckRepository extends JpaRepository<LotCheck, Long> {
     /** Posted checks of many lots, newest first: the first one per lot is its latest. */
     @Query("""
             select c from LotCheck c
-            where c.lot.id in :lotIds and c.status = com.ceramicerp.store.DocStatus.POSTED
+            where c.lot.id in :lotIds and c.status = com.ceramicerp.common.DocStatus.POSTED
             order by c.checkDate desc, c.id desc
             """)
     List<LotCheck> findPostedForLots(@Param("lotIds") Collection<Long> lotIds);

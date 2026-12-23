@@ -2,6 +2,7 @@ package com.ceramicerp.party;
 
 import com.ceramicerp.common.IndianStates;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -9,7 +10,6 @@ import com.ceramicerp.party.dto.PartyRequest;
 import com.ceramicerp.party.dto.PartyResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,8 +35,8 @@ public class PartyService {
     @Transactional(readOnly = true)
     public PageResponse<PartyResponse> search(PartyType type, String search, String stateCode, Boolean active,
                                               int page, int size) {
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by("name"));
+        String pattern = Text.likePattern(search);
+        var pageable = Pages.of(page, size, Sort.by("name"));
         return PageResponse.of(partyRepository.search(type, pattern, Text.trimToNull(stateCode), active, pageable),
                 PartyResponse::from);
     }

@@ -1,6 +1,6 @@
 package com.ceramicerp.lab.dto;
 
-import com.ceramicerp.store.DocStatus;
+import com.ceramicerp.common.DocStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;

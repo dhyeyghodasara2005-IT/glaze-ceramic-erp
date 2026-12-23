@@ -1,6 +1,7 @@
 package com.ceramicerp.maintenance;
 
-import com.ceramicerp.common.exception.BusinessException;
+import com.ceramicerp.common.PlantTime;
+import com.ceramicerp.common.Ratios;
 import com.ceramicerp.maintenance.dto.DowntimeResponse;
 import com.ceramicerp.maintenance.dto.MachineRef;
 import com.ceramicerp.master.Machine;
@@ -15,7 +16,6 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -36,7 +36,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DowntimeService {
 
-    private static final int MAX_DAYS = 366;
 
     private final BreakdownRepository breakdownRepository;
     private final MachineRepository machineRepository;
@@ -44,12 +43,7 @@ public class DowntimeService {
     @Transactional(readOnly = true)
     public DowntimeResponse downtime(Long plantId, LocalDate from, LocalDate to) {
         PlantAccess.require(plantId);
-        if (from.isAfter(to)) {
-            throw new BusinessException("The period starts after it ends");
-        }
-        if (ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
-            throw new BusinessException("Choose a period of at most a year");
-        }
+        PlantTime.requirePeriod(from, to);
         LocalDateTime now = BreakdownService.now();
         LocalDateTime start = from.atStartOfDay();
         // today counts up to now: a machine can't have run in hours that haven't happened yet
@@ -78,7 +72,7 @@ public class DowntimeService {
             BigDecimal mtbf = started.isEmpty() ? null
                     : BigDecimal.valueOf(periodMinutes - down).divide(BigDecimal.valueOf(60L * started.size()), 1, RoundingMode.HALF_UP);
             rows.add(new DowntimeResponse.MachineDowntime(MachineRef.of(m), started.size(), down, mttr, mtbf,
-                    pct(periodMinutes - down, periodMinutes), downNowIds.contains(m.getId())));
+                    Ratios.pct(periodMinutes - down, periodMinutes, 1), downNowIds.contains(m.getId())));
             for (Breakdown b : list) {
                 // an open breakdown has no category yet: it counts as OTHER until maintenance closes it
                 BreakdownCategory c = b.getCategory() == null ? BreakdownCategory.OTHER : b.getCategory();
@@ -116,8 +110,4 @@ public class DowntimeService {
         return Math.max(0, Duration.between(from, until).toMinutes());
     }
 
-    private static BigDecimal pct(long part, long whole) {
-        return whole == 0 ? null
-                : BigDecimal.valueOf(part * 100).divide(BigDecimal.valueOf(whole), 1, RoundingMode.HALF_UP);
-    }
 }

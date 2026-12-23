@@ -55,8 +55,7 @@ public class FgGodownService {
 
     @Transactional
     public FgGodownResponse create(FgGodownRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         String code = Text.upperOrNull(req.code());
         if (godownRepository.existsByPlantIdAndCodeIgnoreCase(plant.getId(), code)) {
             throw new BusinessException("Godown code " + code + " already exists in plant " + plant.getCode());

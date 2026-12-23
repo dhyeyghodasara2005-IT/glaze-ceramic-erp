@@ -1,6 +1,6 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.CancellableEntity;
 import com.ceramicerp.master.BodyRecipe;
 import com.ceramicerp.master.Machine;
 import com.ceramicerp.master.Shift;
@@ -37,7 +37,7 @@ import java.util.List;
 @Setter
 @Entity
 @Table(name = "body_batches")
-public class BodyBatch extends BaseEntity {
+public class BodyBatch extends CancellableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -114,13 +114,6 @@ public class BodyBatch extends BaseEntity {
 
     @Column(length = 100)
     private String dischargedBy;
-
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
 
     @OneToMany(mappedBy = "batch", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("lineNo ASC")

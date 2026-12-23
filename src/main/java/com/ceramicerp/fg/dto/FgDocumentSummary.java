@@ -1,9 +1,9 @@
 package com.ceramicerp.fg.dto;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.fg.FgDocType;
 import com.ceramicerp.fg.FgDocument;
 import com.ceramicerp.fg.FgDocumentLine;
-import com.ceramicerp.store.DocStatus;
 
 import java.time.LocalDate;
 

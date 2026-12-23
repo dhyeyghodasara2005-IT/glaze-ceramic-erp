@@ -1,6 +1,7 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.CancellableEntity;
+import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.master.Design;
 import com.ceramicerp.master.Machine;
 import com.ceramicerp.master.Shift;
@@ -31,7 +32,7 @@ import java.time.LocalDate;
 @Setter
 @Entity
 @Table(name = "production_lots")
-public class ProductionLot extends BaseEntity {
+public class ProductionLot extends CancellableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -75,10 +76,10 @@ public class ProductionLot extends BaseEntity {
     @Column(length = 100)
     private String closedBy;
 
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
+    /** Nothing can be entered for a cancelled lot. (Public: Hibernate's lazy proxies only pass public calls on.) */
+    public void requireUsable() {
+        if (status == LotStatus.CANCELLED) {
+            throw new BusinessException("Lot " + lotNo + " is cancelled");
+        }
+    }
 }

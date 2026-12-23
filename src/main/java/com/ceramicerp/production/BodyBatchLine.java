@@ -2,6 +2,7 @@ package com.ceramicerp.production;
 
 import com.ceramicerp.common.BaseEntity;
 import com.ceramicerp.master.Material;
+import com.ceramicerp.store.StoreLine;
 import com.ceramicerp.store.StoreLocation;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,7 +20,7 @@ import java.math.BigDecimal;
 @Setter
 @Entity
 @Table(name = "body_batch_lines")
-public class BodyBatchLine extends BaseEntity {
+public class BodyBatchLine extends BaseEntity implements StoreLine {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "batch_id", nullable = false)

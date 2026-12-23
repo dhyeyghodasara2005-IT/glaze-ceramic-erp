@@ -1,5 +1,6 @@
 package com.ceramicerp.weather;
 
+import com.ceramicerp.common.PlantTime;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -55,7 +56,7 @@ public class OpenMeteoClient implements WeatherClient {
                 .queryParam("hourly", "temperature_2m,relative_humidity_2m,precipitation")
                 .queryParam("past_days", pastDays)
                 .queryParam("forecast_days", 1)
-                .queryParam("timezone", WeatherService.PLANT_ZONE.getId());
+                .queryParam("timezone", PlantTime.ZONE.getId());
         if (StringUtils.hasText(apiKey)) {
             uri.queryParam("apikey", apiKey);
         }

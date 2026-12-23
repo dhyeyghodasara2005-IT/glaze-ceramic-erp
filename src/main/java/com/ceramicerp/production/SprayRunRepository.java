@@ -1,16 +1,15 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.production.dto.DayTotal;
-import com.ceramicerp.store.DocStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Lock;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -56,7 +55,7 @@ public interface SprayRunRepository extends JpaRepository<SprayRun, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select r from SprayRun r
-            where r.silo.id = :siloId and r.status = com.ceramicerp.store.DocStatus.POSTED and r.powderLeft > 0
+            where r.silo.id = :siloId and r.status = com.ceramicerp.common.DocStatus.POSTED and r.powderLeft > 0
             order by r.runStart asc, r.id asc
             """)
     List<SprayRun> findForDraw(@Param("siloId") Long siloId);

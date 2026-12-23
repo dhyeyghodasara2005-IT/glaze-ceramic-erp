@@ -1,8 +1,8 @@
 package com.ceramicerp.production.dto;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.production.CheckVerdict;
 import com.ceramicerp.production.LotCheck;
-import com.ceramicerp.store.DocStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;

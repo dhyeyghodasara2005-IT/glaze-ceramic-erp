@@ -1,5 +1,6 @@
 package com.ceramicerp.fg;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.common.PageResponse;
 import com.ceramicerp.fg.dto.FgDocumentRequest;
 import com.ceramicerp.fg.dto.FgDocumentResponse;
@@ -8,7 +9,6 @@ import com.ceramicerp.fg.dto.FgOption;
 import com.ceramicerp.fg.dto.PillarOption;
 import com.ceramicerp.master.DesignRepository;
 import com.ceramicerp.master.GradeRepository;
-import com.ceramicerp.store.DocStatus;
 import com.ceramicerp.store.dto.CancelRequest;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

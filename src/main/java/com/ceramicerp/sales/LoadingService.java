@@ -1,5 +1,6 @@
 package com.ceramicerp.sales;
 
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -22,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -38,8 +38,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class LoadingService {
 
-    /** The plants are in India: "today" is Indian time, whatever zone the server runs in. */
-    private static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final SalesOrderRepository orderRepository;
     private final SalesOrderPickRepository pickRepository;
@@ -171,7 +169,7 @@ public class LoadingService {
         if (order.getPicks().stream().mapToInt(SalesOrderPick::keptBoxes).sum() == 0) {
             throw new BusinessException("Nothing is loaded yet");
         }
-        LocalDate today = LocalDate.now(PLANT_ZONE);
+        LocalDate today = PlantTime.today();
         if (order.getDispatchNo() == null) {
             // an undone dispatch keeps its number: the same truck trip, confirmed again
             order.setDispatchNo(numberService.next(order.getPlant(), SalesDocKind.DISPATCH, today));
@@ -195,7 +193,7 @@ public class LoadingService {
                     + order.getStatus().name().toLowerCase(Locale.ROOT));
         }
         stockService.applyAll(movements(order, 1),
-                new FgStockService.Source(FgSource.DISPATCH, order.getId(), order.getDispatchNo(), LocalDate.now(PLANT_ZONE), true));
+                new FgStockService.Source(FgSource.DISPATCH, order.getId(), order.getDispatchNo(), PlantTime.today(), true));
         order.setStatus(SalesOrderStatus.CONFIRMED);
         order.setDispatchDate(null);
         order.setDispatchedAt(null);

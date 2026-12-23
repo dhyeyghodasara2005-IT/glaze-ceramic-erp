@@ -1,7 +1,7 @@
-package com.ceramicerp.store;
+package com.ceramicerp.common;
 
 /**
- * Life of a store document:
+ * Life of a document (see PostedDocument):
  * DRAFT (editable, no stock effect) -> POSTED (stock changed, read-only) -> CANCELLED (stock reversed).
  */
 public enum DocStatus {

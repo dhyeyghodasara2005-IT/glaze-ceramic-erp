@@ -1,7 +1,7 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.production.dto.MaterialTrace;
-import com.ceramicerp.store.DocStatus;
 import com.ceramicerp.store.MaterialLot;
 import com.ceramicerp.store.MaterialLotDraw;
 import com.ceramicerp.store.MaterialLotService;

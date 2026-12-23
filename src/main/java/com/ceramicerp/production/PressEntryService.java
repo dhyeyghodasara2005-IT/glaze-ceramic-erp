@@ -1,12 +1,13 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
 import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.master.MachineType;
-import com.ceramicerp.master.Shift;
 import com.ceramicerp.master.ShiftService;
 import com.ceramicerp.numbering.DocumentNumberService;
 import com.ceramicerp.organization.Plant;
@@ -14,22 +15,18 @@ import com.ceramicerp.organization.PlantService;
 import com.ceramicerp.production.dto.PressEntryRequest;
 import com.ceramicerp.production.dto.PressEntryResponse;
 import com.ceramicerp.production.dto.PressEntrySummary;
-import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Locale;
 
-import static com.ceramicerp.production.ProductionRules.requireActiveIfChanged;
 import static com.ceramicerp.production.ProductionRules.requireMachine;
 import static com.ceramicerp.production.ProductionRules.requireNotFuture;
+import static com.ceramicerp.production.ProductionRules.requireShift;
 
 /**
  * Press & dryer shift entries: one press, one shift - green tiles, no design. Posting draws the powder from the silo,
@@ -51,8 +48,8 @@ public class PressEntryService {
     public PageResponse<PressEntrySummary> search(Long plantId, DocStatus status, LocalDate from, LocalDate to,
                                                   String search, int page, int size) {
         PlantAccess.require(plantId);
-        return PageResponse.of(entryRepository.search(plantId, status, from, to, ProductionRules.pattern(search),
-                ProductionRules.page(page, size)), PressEntrySummary::from);
+        return PageResponse.of(entryRepository.search(plantId, status, from, to, Text.likePattern(search),
+                Pages.newestFirst(page, size, "prodDate")), PressEntrySummary::from);
     }
 
     @Transactional(readOnly = true)
@@ -62,8 +59,7 @@ public class PressEntryService {
 
     @Transactional
     public PressEntryResponse create(PressEntryRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         PressEntry entry = new PressEntry();
         entry.setPlant(plant);
         apply(entry, req);
@@ -73,7 +69,7 @@ public class PressEntryService {
     @Transactional
     public PressEntryResponse update(Long id, PressEntryRequest req) {
         PressEntry entry = find(id);
-        requireDraft(entry, "edited");
+        entry.requireDraft("edited");
         if (!entry.getPlant().getId().equals(req.plantId())) {
             throw new BusinessException("An entry can't be moved to another plant");
         }
@@ -84,21 +80,19 @@ public class PressEntryService {
     @Transactional
     public void deleteDraft(Long id) {
         PressEntry entry = find(id);
-        requireDraft(entry, "deleted");
+        entry.requireDraft("deleted");
         entryRepository.delete(entry);
     }
 
     @Transactional
     public PressEntryResponse post(Long id) {
         PressEntry entry = find(id);
-        requireDraft(entry, "posted");
+        entry.requireDraft("posted");
         requireNotFuture(entry.getProdDate());
 
         entry.setEntryNo(numberService.next(entry.getPlant(), ProductionDocType.PRESS_ENTRY, entry.getProdDate()));
         drawPowder(entry);
-        entry.setStatus(DocStatus.POSTED);
-        entry.setPostedAt(Instant.now());
-        entry.setPostedBy(CurrentUser.get().getUsername());
+        entry.markPosted();
         return toResponse(entry);
     }
 
@@ -106,18 +100,13 @@ public class PressEntryService {
     @Transactional
     public PressEntryResponse cancel(Long id, String reason) {
         PressEntry entry = find(id);
-        if (entry.getStatus() != DocStatus.POSTED) {
-            throw new BusinessException("Only a posted entry can be cancelled");
-        }
+        entry.requirePosted("entry");
         for (PressEntryPowder p : entry.getPowders()) {
             SprayRun run = p.getSprayRun();
             // min(...): if the silo was marked empty meanwhile, never put back more than the run made
             run.setPowderLeft(run.getPowderLeft().add(p.getTonnes()).min(run.getPowderTon()));
         }
-        entry.setStatus(DocStatus.CANCELLED);
-        entry.setCancelledAt(Instant.now());
-        entry.setCancelledBy(CurrentUser.get().getUsername());
-        entry.setCancelReason(reason.trim());
+        entry.markCancelled(reason);
         return toResponse(entry);
     }
 
@@ -151,13 +140,6 @@ public class PressEntryService {
         return entry;
     }
 
-    private static void requireDraft(PressEntry entry, String action) {
-        if (entry.getStatus() != DocStatus.DRAFT) {
-            throw new BusinessException("Only a draft can be " + action + ". " + entry.getEntryNo() + " is "
-                    + entry.getStatus().name().toLowerCase(Locale.ROOT));
-        }
-    }
-
     private static PressEntryResponse toResponse(PressEntry e) {
         return PressEntryResponse.from(e);
     }
@@ -167,9 +149,7 @@ public class PressEntryService {
         entry.setPress(requireMachine(machineRepository, req.pressId(), entry.getPlant(), MachineType.PRESS, entry.getPress()));
         entry.setProdDate(req.prodDate());
 
-        Shift shift = shiftService.find(req.shiftId());
-        requireActiveIfChanged(shift.isActive(), entry.getShift(), shift, "Shift " + shift.getCode());
-        entry.setShift(shift);
+        entry.setShift(requireShift(shiftService, req.shiftId(), entry.getShift()));
         entry.setDryer(req.dryerId() == null ? null
                 : requireMachine(machineRepository, req.dryerId(), entry.getPlant(), MachineType.DRYER, entry.getDryer()));
         entry.setSilo(requireMachine(machineRepository, req.siloId(), entry.getPlant(), MachineType.SILO, entry.getSilo()));

@@ -1,11 +1,11 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.master.MachineType;
 import com.ceramicerp.production.dto.CurrentShiftResponse;
 import com.ceramicerp.production.dto.PressOverview;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

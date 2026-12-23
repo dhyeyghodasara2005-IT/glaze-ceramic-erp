@@ -87,8 +87,7 @@ public class ReadingService {
     /** Saves a round's readings. Lines with nothing typed are left as they are. */
     @Transactional
     public RoundResponse save(RoundRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         if (req.date().isAfter(rounds.today())) {
             throw new BusinessException("Readings can't be entered for a day that hasn't come");
         }

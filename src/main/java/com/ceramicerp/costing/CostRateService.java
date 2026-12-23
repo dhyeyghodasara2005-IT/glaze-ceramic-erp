@@ -56,8 +56,7 @@ public class CostRateService {
 
     @Transactional
     public CostRateResponse create(CostRateRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         check(req);
         if (rateRepository.existsByPlantIdAndKindAndUnitAndValidFrom(plant.getId(), req.kind(), req.unit(), req.validFrom())) {
             throw taken(req);
@@ -103,8 +102,7 @@ public class CostRateService {
 
     @Transactional
     public List<MonthlyCostRow> saveMonthly(MonthlyCostRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         if (req.month().atDay(1).isAfter(attendanceService.today())) {
             throw new BusinessException("That month hasn't started");
         }

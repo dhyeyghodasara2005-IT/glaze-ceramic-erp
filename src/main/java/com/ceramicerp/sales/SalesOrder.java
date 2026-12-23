@@ -1,6 +1,6 @@
 package com.ceramicerp.sales;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.CancellableEntity;
 import com.ceramicerp.organization.Plant;
 import com.ceramicerp.party.Party;
 import jakarta.persistence.CascadeType;
@@ -31,7 +31,7 @@ import java.util.List;
 @Setter
 @Entity
 @Table(name = "sales_orders")
-public class SalesOrder extends BaseEntity {
+public class SalesOrder extends CancellableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -124,13 +124,6 @@ public class SalesOrder extends BaseEntity {
     private String undoneBy;
 
     private String undoReason;
-
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
 
     // @BatchSize: the order list loads the lines of up to 50 orders in one query, not one query per order.
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)

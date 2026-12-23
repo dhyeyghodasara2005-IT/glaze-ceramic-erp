@@ -7,8 +7,8 @@ import com.ceramicerp.organization.dto.PlantRequest;
 import com.ceramicerp.organization.dto.PlantResponse;
 import com.ceramicerp.security.AppUserDetails;
 import com.ceramicerp.security.CurrentUser;
+import com.ceramicerp.security.PlantAccess;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,11 +36,7 @@ public class PlantService {
 
     @Transactional(readOnly = true)
     public PlantResponse get(Long id) {
-        Plant plant = find(id);
-        if (!CurrentUser.get().canAccessPlant(id)) {
-            throw new AccessDeniedException("No access to plant " + id);
-        }
-        return PlantResponse.from(plant);
+        return PlantResponse.from(findWithAccess(id));
     }
 
     @Transactional
@@ -67,6 +63,13 @@ public class PlantService {
 
     public Plant find(Long id) {
         return plantRepository.findById(id).orElseThrow(() -> new NotFoundException("Plant", id));
+    }
+
+    /** The plant, if the logged-in user may work in it (403 otherwise). What every new record starts with. */
+    public Plant findWithAccess(Long id) {
+        Plant plant = find(id);
+        PlantAccess.require(id);
+        return plant;
     }
 
     private void apply(Plant p, PlantRequest req, String code) {

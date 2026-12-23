@@ -1,13 +1,15 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
+import com.ceramicerp.common.Ratios;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
 import com.ceramicerp.master.Machine;
 import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.master.MachineType;
-import com.ceramicerp.master.Shift;
 import com.ceramicerp.master.ShiftService;
 import com.ceramicerp.numbering.DocumentNumberService;
 import com.ceramicerp.organization.Plant;
@@ -21,26 +23,22 @@ import com.ceramicerp.production.dto.LotFlow;
 import com.ceramicerp.production.dto.LotSummary;
 import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
-import static com.ceramicerp.production.ProductionRules.requireActiveIfChanged;
 import static com.ceramicerp.production.ProductionRules.requireMachine;
 import static com.ceramicerp.production.ProductionRules.requireNotFuture;
+import static com.ceramicerp.production.ProductionRules.requireShift;
 import static com.ceramicerp.production.ProductionRules.sqm;
 import static com.ceramicerp.production.ProductionRules.sqmPerTile;
 
@@ -53,7 +51,6 @@ import static com.ceramicerp.production.ProductionRules.sqmPerTile;
 @RequiredArgsConstructor
 public class LineEntryService {
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
     /** Lots closed this recently still show on the glaze & kiln screen: their tiles may still be in the line. */
     private static final Duration DRAIN_WINDOW = Duration.ofDays(3);
 
@@ -71,8 +68,8 @@ public class LineEntryService {
     public PageResponse<LineEntrySummary> search(Long plantId, LineStage stage, DocStatus status, LocalDate from,
                                                  LocalDate to, String search, int page, int size) {
         PlantAccess.require(plantId);
-        return PageResponse.of(entryRepository.search(plantId, stage, status, from, to, ProductionRules.pattern(search),
-                ProductionRules.page(page, size)), LineEntrySummary::from);
+        return PageResponse.of(entryRepository.search(plantId, stage, status, from, to, Text.likePattern(search),
+                Pages.newestFirst(page, size, "prodDate")), LineEntrySummary::from);
     }
 
     @Transactional(readOnly = true)
@@ -83,8 +80,7 @@ public class LineEntryService {
     @Transactional
     public LineEntryResponse create(LineEntryRequest req) {
         requireStagePermission(req.stage());
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         LineEntry entry = new LineEntry();
         entry.setPlant(plant);
         entry.setStage(req.stage());
@@ -96,7 +92,7 @@ public class LineEntryService {
     public LineEntryResponse update(Long id, LineEntryRequest req) {
         LineEntry entry = find(id);
         requireStagePermission(entry.getStage());
-        requireDraft(entry, "edited");
+        entry.requireDraft("edited");
         if (!entry.getPlant().getId().equals(req.plantId()) || entry.getStage() != req.stage()) {
             throw new BusinessException("An entry can't be moved to another plant or stage");
         }
@@ -108,7 +104,7 @@ public class LineEntryService {
     public void deleteDraft(Long id) {
         LineEntry entry = find(id);
         requireStagePermission(entry.getStage());
-        requireDraft(entry, "deleted");
+        entry.requireDraft("deleted");
         entryRepository.delete(entry);
     }
 
@@ -116,13 +112,11 @@ public class LineEntryService {
     public LineEntryResponse post(Long id) {
         LineEntry entry = find(id);
         requireStagePermission(entry.getStage());
-        requireDraft(entry, "posted");
-        requireLotUsable(entry.getLot());
+        entry.requireDraft("posted");
+        entry.getLot().requireUsable();
         requireNotFuture(entry.getProdDate());
         entry.setEntryNo(numberService.next(entry.getPlant(), entry.getStage().docType(), entry.getProdDate()));
-        entry.setStatus(DocStatus.POSTED);
-        entry.setPostedAt(Instant.now());
-        entry.setPostedBy(CurrentUser.get().getUsername());
+        entry.markPosted();
         return toResponse(entry);
     }
 
@@ -130,13 +124,8 @@ public class LineEntryService {
     @Transactional
     public LineEntryResponse cancel(Long id, String reason) {
         LineEntry entry = find(id);
-        if (entry.getStatus() != DocStatus.POSTED) {
-            throw new BusinessException("Only a posted entry can be cancelled");
-        }
-        entry.setStatus(DocStatus.CANCELLED);
-        entry.setCancelledAt(Instant.now());
-        entry.setCancelledBy(CurrentUser.get().getUsername());
-        entry.setCancelReason(reason.trim());
+        entry.requirePosted("entry");
+        entry.markCancelled(reason);
         return toResponse(entry);
     }
 
@@ -187,7 +176,7 @@ public class LineEntryService {
             }
         }
         return new LineOverview(now.prodDate(), now.shiftId(), now.code(), now.name(), printers, lines,
-                new LineOverview.Day(pressGood, glazeIn, glazeRejects, kilnIn, kilnRejects, firedSqm, gas, perSqm(gas, firedSqm)));
+                new LineOverview.Day(pressGood, glazeIn, glazeRejects, kilnIn, kilnRejects, firedSqm, gas, Ratios.per(gas, firedSqm, 3)));
     }
 
     /**
@@ -206,48 +195,19 @@ public class LineEntryService {
         return entry;
     }
 
-    private static void requireDraft(LineEntry entry, String action) {
-        if (entry.getStatus() != DocStatus.DRAFT) {
-            throw new BusinessException("Only a draft can be " + action + ". " + entry.getEntryNo() + " is "
-                    + entry.getStatus().name().toLowerCase(Locale.ROOT));
-        }
-    }
-
-    private static void requireLotUsable(ProductionLot lot) {
-        if (lot.getStatus() == LotStatus.CANCELLED) {
-            throw new BusinessException("Lot " + lot.getLotNo() + " is cancelled");
-        }
-    }
-
-    /** Gas per square metre, or null when nothing was fired. */
-    private static BigDecimal perSqm(BigDecimal gas, BigDecimal sqm) {
-        if (gas == null || sqm == null || sqm.signum() == 0) {
-            return null;
-        }
-        return gas.divide(sqm, 3, RoundingMode.HALF_UP);
-    }
 
     private LineEntryResponse toResponse(LineEntry e) {
         BigDecimal perTile = sqmPerTile(e.getLot().getDesign().getTileSize());
         BigDecimal sqmOut = sqm(e.tilesOut(), perTile);
-        return LineEntryResponse.from(e, perTile, sqmOut, e.getStage() == LineStage.KILN ? perSqm(e.getGasScm(), sqmOut) : null);
+        return LineEntryResponse.from(e, perTile, sqmOut, e.getStage() == LineStage.KILN ? Ratios.per(e.getGasScm(), sqmOut, 3) : null);
     }
 
     private void apply(LineEntry entry, LineEntryRequest req) {
-        ProductionLot lot = lotRepository.findWithDetailsById(req.lotId())
-                .filter(l -> l.getPlant().getId().equals(entry.getPlant().getId()))
-                .orElseThrow(() -> new NotFoundException("Design lot", req.lotId()));
-        requireLotUsable(lot);
-        requireNotFuture(req.prodDate());
-        if (req.prodDate().isBefore(lot.getOpenedDate())) {
-            throw new BusinessException("The date can't be before the lot started (" + lot.getOpenedDate().format(DAY) + ")");
-        }
+        ProductionLot lot = lotService.forEntry(req.lotId(), entry.getPlant(), req.prodDate());
         entry.setLot(lot);
         entry.setProdDate(req.prodDate());
 
-        Shift shift = shiftService.find(req.shiftId());
-        requireActiveIfChanged(shift.isActive(), entry.getShift(), shift, "Shift " + shift.getCode());
-        entry.setShift(shift);
+        entry.setShift(requireShift(shiftService, req.shiftId(), entry.getShift()));
 
         LineStage stage = entry.getStage();
         entry.setMachine(requireMachine(machineRepository, req.machineId(), entry.getPlant(), stage.machineType(), entry.getMachine()));

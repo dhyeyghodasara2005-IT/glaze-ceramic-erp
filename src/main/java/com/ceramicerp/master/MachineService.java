@@ -1,5 +1,6 @@
 package com.ceramicerp.master;
 
+import com.ceramicerp.common.Entities;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -11,9 +12,9 @@ import com.ceramicerp.organization.Plant;
 import com.ceramicerp.organization.PlantService;
 import com.ceramicerp.security.AppUserDetails;
 import com.ceramicerp.security.CurrentUser;
+import com.ceramicerp.security.PlantAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,7 +63,7 @@ public class MachineService {
     @Transactional(readOnly = true)
     public MachineResponse get(Long id) {
         Machine machine = find(id);
-        requirePlantAccess(machine.getPlant().getId());
+        PlantAccess.require(machine.getPlant().getId());
         return MachineResponse.from(machine);
     }
 
@@ -80,7 +81,7 @@ public class MachineService {
     @Transactional
     public MachineResponse update(Long id, MachineRequest req) {
         Machine machine = find(id);
-        requirePlantAccess(machine.getPlant().getId());          // may you touch it where it is now?
+        PlantAccess.require(machine.getPlant().getId());          // may you touch it where it is now?
         Plant plant = choosePlant(req.plantId(), machine.getPlant()); // ...and where it's moving to?
         String code = Text.upperOrNull(req.code());
         requireFreeCode(plant, code, id);
@@ -99,7 +100,7 @@ public class MachineService {
     /** Every arrow of one plant's layout. */
     @Transactional(readOnly = true)
     public List<MachineLinkResponse> links(Long plantId) {
-        requirePlantAccess(plantId);
+        PlantAccess.require(plantId);
         return linkRepository.findByPlantId(plantId).stream().map(MachineLinkResponse::from).toList();
     }
 
@@ -111,7 +112,7 @@ public class MachineService {
     public List<MachineLinkResponse> setFeeds(Long machineId, List<Long> toIds) {
         Machine machine = find(machineId);
         Long plantId = machine.getPlant().getId();
-        requirePlantAccess(plantId);
+        PlantAccess.require(plantId);
 
         Set<Long> wanted = new LinkedHashSet<>(toIds);
         List<MachineLink> current = linkRepository.findByFromId(machineId);
@@ -191,7 +192,7 @@ public class MachineService {
     public MachineResponse replace(Long oldId, MachineReplaceRequest req) {
         Machine old = find(oldId);
         Plant plant = old.getPlant();
-        requirePlantAccess(plant.getId());
+        PlantAccess.require(plant.getId());
         if (!old.isActive()) {
             throw new BusinessException(old.getCode() + " is not in use, so there is nothing to replace");
         }
@@ -264,15 +265,9 @@ public class MachineService {
     /** Loads the plant, checks the user may use it, and (if it changed) that it's active. */
     private Plant choosePlant(Long plantId, Plant current) {
         Plant plant = plantService.find(plantId);
-        requirePlantAccess(plant.getId());
-        MasterRules.requireActiveIfChanged(plant.isActive(), current, plant, "Plant", plant.getCode());
+        PlantAccess.require(plant.getId());
+        Entities.requireActiveIfChanged(plant.isActive(), current, plant, "Plant " + plant.getCode());
         return plant;
-    }
-
-    private static void requirePlantAccess(Long plantId) {
-        if (!CurrentUser.get().canAccessPlant(plantId)) {
-            throw new AccessDeniedException("No access to plant " + plantId);
-        }
     }
 
     private void apply(Machine m, MachineRequest req, String code) {

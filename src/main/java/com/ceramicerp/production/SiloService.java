@@ -1,5 +1,6 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
 import com.ceramicerp.master.Machine;
@@ -7,7 +8,6 @@ import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.master.MachineType;
 import com.ceramicerp.production.dto.SiloStatus;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

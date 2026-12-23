@@ -1,6 +1,7 @@
 package com.ceramicerp.store;
 
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -9,7 +10,6 @@ import com.ceramicerp.store.dto.DocumentLot;
 import com.ceramicerp.store.dto.MaterialLotDetail;
 import com.ceramicerp.store.dto.MaterialLotRow;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -21,7 +21,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -134,11 +133,11 @@ public class MaterialLotService {
     public PageResponse<MaterialLotRow> search(Long plantId, Long materialId, Long locationId, Boolean open,
                                                String search, int page, int size) {
         PlantAccess.require(plantId);
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+        String pattern = Text.likePattern(search);
         Sort sort = Boolean.TRUE.equals(open)
                 ? Sort.by(Sort.Order.asc("material.code"), Sort.Order.asc("receivedOn"), Sort.Order.asc("id"))
                 : Sort.by(Sort.Order.desc("receivedOn"), Sort.Order.desc("id"));
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), sort);
+        var pageable = Pages.of(page, size, sort);
         return PageResponse.of(lotRepository.search(plantId, materialId, locationId, open, pattern, pageable),
                 MaterialLotRow::from);
     }

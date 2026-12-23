@@ -1,6 +1,10 @@
 package com.ceramicerp.fg;
 
+import com.ceramicerp.common.DocStatus;
+import com.ceramicerp.common.Entities;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -15,27 +19,18 @@ import com.ceramicerp.master.GradeRepository;
 import com.ceramicerp.numbering.DocumentNumberService;
 import com.ceramicerp.organization.Plant;
 import com.ceramicerp.organization.PlantService;
-import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * The warehouse's documents: opening stock, breakage and regrading. Drafts can be changed freely; posting
@@ -45,8 +40,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class FgDocumentService {
 
-    /** The plants are in India: "today" is Indian time, whatever zone the server runs in. */
-    private static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final FgDocumentRepository documentRepository;
     private final FgStockRepository stockRepository;
@@ -61,9 +54,8 @@ public class FgDocumentService {
     public PageResponse<FgDocumentSummary> search(Long plantId, FgDocType type, DocStatus status, LocalDate from,
                                                   LocalDate to, String search, int page, int size) {
         PlantAccess.require(plantId);
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
-                Sort.by(Sort.Order.desc("docDate"), Sort.Order.desc("id")));
+        String pattern = Text.likePattern(search);
+        var pageable = Pages.newestFirst(page, size, "docDate");
         return PageResponse.of(documentRepository.search(plantId, type, status, from, to, pattern, pageable),
                 FgDocumentSummary::from);
     }
@@ -75,8 +67,7 @@ public class FgDocumentService {
 
     @Transactional
     public FgDocumentResponse create(FgDocumentRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         FgDocument doc = new FgDocument();
         doc.setPlant(plant);
         doc.setDocType(req.docType());
@@ -87,7 +78,7 @@ public class FgDocumentService {
     @Transactional
     public FgDocumentResponse update(Long id, FgDocumentRequest req) {
         FgDocument doc = find(id);
-        requireDraft(doc, "edited");
+        doc.requireDraft("edited");
         if (!doc.getPlant().getId().equals(req.plantId()) || doc.getDocType() != req.docType()) {
             throw new BusinessException("A document can't be moved to another plant or type");
         }
@@ -98,19 +89,17 @@ public class FgDocumentService {
     @Transactional
     public void deleteDraft(Long id) {
         FgDocument doc = find(id);
-        requireDraft(doc, "deleted");
+        doc.requireDraft("deleted");
         documentRepository.delete(doc);
     }
 
     @Transactional
     public FgDocumentResponse post(Long id) {
         FgDocument doc = find(id);
-        requireDraft(doc, "posted");
+        doc.requireDraft("posted");
         requireNotFuture(doc.getDocDate());
         doc.setDocNo(numberService.next(doc.getPlant(), doc.getDocType(), doc.getDocDate()));
-        doc.setStatus(DocStatus.POSTED);
-        doc.setPostedAt(Instant.now());
-        doc.setPostedBy(CurrentUser.get().getUsername());
+        doc.markPosted();
         // The engine checks there are enough boxes NOW (a draft may be days old) and refuses otherwise.
         stockService.applyAll(movements(doc, 1),
                 new FgStockService.Source(doc.getDocType().source(), doc.getId(), doc.getDocNo(), doc.getDocDate(), false));
@@ -121,15 +110,10 @@ public class FgDocumentService {
     @Transactional
     public FgDocumentResponse cancel(Long id, String reason) {
         FgDocument doc = find(id);
-        if (doc.getStatus() != DocStatus.POSTED) {
-            throw new BusinessException("Only a posted document can be cancelled");
-        }
+        doc.requirePosted("document");
         stockService.applyAll(movements(doc, -1),
-                new FgStockService.Source(doc.getDocType().source(), doc.getId(), doc.getDocNo(), LocalDate.now(PLANT_ZONE), true));
-        doc.setStatus(DocStatus.CANCELLED);
-        doc.setCancelledAt(Instant.now());
-        doc.setCancelledBy(CurrentUser.get().getUsername());
-        doc.setCancelReason(reason.trim());
+                new FgStockService.Source(doc.getDocType().source(), doc.getId(), doc.getDocNo(), PlantTime.today(), true));
+        doc.markCancelled(reason);
         return FgDocumentResponse.from(doc);
     }
 
@@ -179,10 +163,10 @@ public class FgDocumentService {
         Set<Long> gradesBefore = ids(doc.getLines().stream().map(FgDocumentLine::getGrade).filter(Objects::nonNull).map(Grade::getId).toList());
 
         // Everything the rows point at, each kind in one query.
-        Map<Long, FgStock> stocks = byId(stockRepository.findAllById(nonNull(req.lines(), FgLineRequest::fromStockId)), FgStock::getId);
-        Map<Long, FgPillar> pillars = byId(pillarRepository.findByIdIn(nonNull(req.lines(), FgLineRequest::pillarId)), FgPillar::getId);
-        Map<Long, Design> designs = byId(designRepository.findAllById(nonNull(req.lines(), FgLineRequest::designId)), Design::getId);
-        Map<Long, Grade> grades = byId(gradeRepository.findAllById(nonNull(req.lines(), FgLineRequest::gradeId)), Grade::getId);
+        Map<Long, FgStock> stocks = Entities.byId(stockRepository.findAllById(nonNull(req.lines(), FgLineRequest::fromStockId)));
+        Map<Long, FgPillar> pillars = Entities.byId(pillarRepository.findByIdIn(nonNull(req.lines(), FgLineRequest::pillarId)));
+        Map<Long, Design> designs = Entities.byId(designRepository.findAllById(nonNull(req.lines(), FgLineRequest::designId)));
+        Map<Long, Grade> grades = Entities.byId(gradeRepository.findAllById(nonNull(req.lines(), FgLineRequest::gradeId)));
 
         doc.getLines().clear();
         if (doc.getId() != null) {
@@ -279,15 +263,8 @@ public class FgDocumentService {
         return doc;
     }
 
-    private static void requireDraft(FgDocument doc, String action) {
-        if (doc.getStatus() != DocStatus.DRAFT) {
-            throw new BusinessException("Only a draft can be " + action + ". " + doc.getDocNo() + " is "
-                    + doc.getStatus().name().toLowerCase(Locale.ROOT));
-        }
-    }
-
     private static void requireNotFuture(LocalDate date) {
-        if (date.isAfter(LocalDate.now(PLANT_ZONE))) {
+        if (date.isAfter(PlantTime.today())) {
             throw new BusinessException("The date can't be in the future");
         }
     }
@@ -314,10 +291,6 @@ public class FgDocumentService {
 
     private static List<Long> nonNull(List<FgLineRequest> rows, Function<FgLineRequest, Long> field) {
         return rows.stream().map(field).filter(Objects::nonNull).distinct().toList();
-    }
-
-    private static <T> Map<Long, T> byId(Collection<T> items, Function<T, Long> id) {
-        return items.stream().collect(Collectors.toMap(id, Function.identity()));
     }
 
     private static Set<Long> ids(List<Long> ids) {

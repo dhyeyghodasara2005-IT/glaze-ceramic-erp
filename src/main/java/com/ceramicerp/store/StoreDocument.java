@@ -1,6 +1,6 @@
 package com.ceramicerp.store;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.PostedDocument;
 import com.ceramicerp.master.Machine;
 import com.ceramicerp.organization.Plant;
 import com.ceramicerp.party.Party;
@@ -21,7 +21,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +30,7 @@ import java.util.List;
 @Setter
 @Entity
 @Table(name = "store_documents")
-public class StoreDocument extends BaseEntity {
+public class StoreDocument extends PostedDocument {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -48,11 +47,6 @@ public class StoreDocument extends BaseEntity {
 
     @Column(nullable = false)
     private LocalDate docDate;
-
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(nullable = false, length = 20)
-    private DocStatus status = DocStatus.DRAFT;
 
     /** null = typed in the store. Otherwise the module that made it (e.g. "BODY_BATCH"); only that module may change it. */
     @Column(length = 20)
@@ -94,18 +88,6 @@ public class StoreDocument extends BaseEntity {
     @Column(nullable = false, precision = 18, scale = 2)
     private BigDecimal totalValue = BigDecimal.ZERO;
 
-    private Instant postedAt;
-
-    @Column(length = 100)
-    private String postedBy;
-
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
-
     /**
      * mappedBy = the line's "document" field owns the link (document_id column).
      * cascade ALL = saving/deleting the document saves/deletes its lines too.
@@ -114,4 +96,9 @@ public class StoreDocument extends BaseEntity {
     @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("lineNo ASC")
     private List<StoreDocumentLine> lines = new ArrayList<>();
+
+    @Override
+    protected String documentNo() {
+        return docNo;
+    }
 }

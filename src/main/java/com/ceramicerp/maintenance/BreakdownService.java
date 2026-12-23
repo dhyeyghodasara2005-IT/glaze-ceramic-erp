@@ -1,6 +1,8 @@
 package com.ceramicerp.maintenance;
 
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -20,8 +22,6 @@ import com.ceramicerp.security.PlantAccess;
 import com.ceramicerp.store.StoreDocument;
 import com.ceramicerp.user.Permission;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +30,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -45,8 +44,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class BreakdownService {
 
-    /** The plants are in India: "now" is Indian time, whatever zone the server runs in. */
-    static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
     static final String ORIGIN = "BREAKDOWN";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH);
 
@@ -60,9 +57,8 @@ public class BreakdownService {
     public PageResponse<BreakdownSummary> search(Long plantId, BreakdownStatus status, Long machineId, LocalDate from,
                                                  LocalDate to, String search, int page, int size) {
         PlantAccess.require(plantId);
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
-                Sort.by(Sort.Order.desc("stoppedAt"), Sort.Order.desc("id")));
+        String pattern = Text.likePattern(search);
+        var pageable = Pages.newestFirst(page, size, "stoppedAt");
         LocalDateTime now = now();
         return PageResponse.of(breakdownRepository.search(plantId, status, machineId,
                         from == null ? null : from.atStartOfDay(), to == null ? null : to.plusDays(1).atStartOfDay(),
@@ -80,8 +76,7 @@ public class BreakdownService {
     /** A machine has stopped. Refused if it is already reported down. */
     @Transactional
     public BreakdownResponse report(BreakdownReportRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         Breakdown b = new Breakdown();
         b.setPlant(plant);
         apply(b, req);
@@ -164,9 +159,7 @@ public class BreakdownService {
             case CANCELLED -> throw new BusinessException(b.getBreakdownNo() + " is already cancelled");
         }
         b.setStatus(BreakdownStatus.CANCELLED);
-        b.setCancelledAt(Instant.now());
-        b.setCancelledBy(CurrentUser.get().getUsername());
-        b.setCancelReason(reason.trim());
+        b.markCancelled(reason);
         return toResponse(b);
     }
 
@@ -219,7 +212,7 @@ public class BreakdownService {
     }
 
     static LocalDateTime now() {
-        return LocalDateTime.now(PLANT_ZONE);
+        return PlantTime.now();
     }
 
     private Breakdown find(Long id) {

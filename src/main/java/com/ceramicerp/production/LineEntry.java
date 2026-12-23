@@ -1,10 +1,9 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.PostedDocument;
 import com.ceramicerp.master.Machine;
 import com.ceramicerp.master.Shift;
 import com.ceramicerp.organization.Plant;
-import com.ceramicerp.store.DocStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -19,7 +18,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 
 /** One shift of one design lot at the glaze line (stage GLAZE), the kiln (KILN) or the polishing line (POLISH). */
@@ -27,7 +25,7 @@ import java.time.LocalDate;
 @Setter
 @Entity
 @Table(name = "line_entries")
-public class LineEntry extends BaseEntity {
+public class LineEntry extends PostedDocument {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -61,11 +59,6 @@ public class LineEntry extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "printer_id")
     private Machine printer;
-
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(nullable = false, length = 20)
-    private DocStatus status = DocStatus.DRAFT;
 
     @Column(nullable = false)
     private int tilesIn;
@@ -103,20 +96,13 @@ public class LineEntry extends BaseEntity {
     @Column(length = 500)
     private String remarks;
 
-    private Instant postedAt;
-
-    @Column(length = 100)
-    private String postedBy;
-
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
-
     /** Tiles that went on to the next stage. */
     public int tilesOut() {
         return tilesIn - rejects;
+    }
+
+    @Override
+    protected String documentNo() {
+        return entryNo;
     }
 }

@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 
 /** Reading finished-goods stock: the stock list and one row's ledger. */
 @Service
@@ -34,7 +33,7 @@ public class FgStockQueryService {
     @Transactional(readOnly = true)
     public List<FgStockRow> search(Long plantId, Long godownId, Long gradeId, String search) {
         PlantAccess.require(plantId);
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+        String pattern = Text.likePattern(search);
         return stockRepository.search(plantId, godownId, gradeId, pattern).stream()
                 .map(FgStockRow::from)
                 .sorted(ORDER)

@@ -1,13 +1,14 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.DocStatus;
+import com.ceramicerp.common.Entities;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
 import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.master.MachineType;
-import com.ceramicerp.master.Shift;
 import com.ceramicerp.master.ShiftService;
 import com.ceramicerp.numbering.DocumentNumberService;
 import com.ceramicerp.organization.Plant;
@@ -16,27 +17,23 @@ import com.ceramicerp.production.dto.BodyBatchSummary;
 import com.ceramicerp.production.dto.SprayRunRequest;
 import com.ceramicerp.production.dto.SprayRunResponse;
 import com.ceramicerp.production.dto.SprayRunSummary;
-import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.ceramicerp.production.ProductionRules.requireActiveIfChanged;
 import static com.ceramicerp.production.ProductionRules.requireMachine;
 import static com.ceramicerp.production.ProductionRules.requireNotFuture;
+import static com.ceramicerp.production.ProductionRules.requireShift;
 
 /**
  * Spray dryer runs: slip from DISCHARGED body batches becomes powder in a silo.
@@ -58,8 +55,8 @@ public class SprayRunService {
     public PageResponse<SprayRunSummary> search(Long plantId, DocStatus status, LocalDate from, LocalDate to,
                                                 String search, int page, int size) {
         PlantAccess.require(plantId);
-        return PageResponse.of(runRepository.search(plantId, status, from, to, ProductionRules.pattern(search),
-                ProductionRules.page(page, size)), SprayRunSummary::from);
+        return PageResponse.of(runRepository.search(plantId, status, from, to, Text.likePattern(search),
+                Pages.newestFirst(page, size, "prodDate")), SprayRunSummary::from);
     }
 
     @Transactional(readOnly = true)
@@ -77,8 +74,7 @@ public class SprayRunService {
 
     @Transactional
     public SprayRunResponse create(SprayRunRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         SprayRun run = new SprayRun();
         run.setPlant(plant);
         apply(run, req);
@@ -88,7 +84,7 @@ public class SprayRunService {
     @Transactional
     public SprayRunResponse update(Long id, SprayRunRequest req) {
         SprayRun run = find(id);
-        requireDraft(run, "edited");
+        run.requireDraft("edited");
         if (!run.getPlant().getId().equals(req.plantId())) {
             throw new BusinessException("A run can't be moved to another plant");
         }
@@ -99,14 +95,14 @@ public class SprayRunService {
     @Transactional
     public void deleteDraft(Long id) {
         SprayRun run = find(id);
-        requireDraft(run, "deleted");
+        run.requireDraft("deleted");
         runRepository.delete(run);
     }
 
     @Transactional
     public SprayRunResponse post(Long id) {
         SprayRun run = find(id);
-        requireDraft(run, "posted");
+        run.requireDraft("posted");
         requireNotFuture(run.getProdDate());
         // Saved as a draft hours ago? Another run may have used a batch up since then.
         for (SprayRunBatch rb : run.getBatches()) {
@@ -122,9 +118,7 @@ public class SprayRunService {
             }
         }
         run.setPowderLeft(run.getPowderTon());   // the silo now holds this run's powder
-        run.setStatus(DocStatus.POSTED);
-        run.setPostedAt(Instant.now());
-        run.setPostedBy(CurrentUser.get().getUsername());
+        run.markPosted();
         return SprayRunResponse.from(run);
     }
 
@@ -132,9 +126,7 @@ public class SprayRunService {
     @Transactional
     public SprayRunResponse cancel(Long id, String reason) {
         SprayRun run = find(id);
-        if (run.getStatus() != DocStatus.POSTED) {
-            throw new BusinessException("Only a posted run can be cancelled");
-        }
+        run.requirePosted("run");
         // Its powder already went into tiles? Then undo those press entries first, or the lot's trace breaks.
         List<PressEntryPowder> used = powderRepository.findForRun(id, DocStatus.POSTED);
         if (!used.isEmpty()) {
@@ -147,10 +139,7 @@ public class SprayRunService {
                 rb.getBodyBatch().setStatus(BodyBatchStatus.DISCHARGED);
             }
         }
-        run.setStatus(DocStatus.CANCELLED);
-        run.setCancelledAt(Instant.now());
-        run.setCancelledBy(CurrentUser.get().getUsername());
-        run.setCancelReason(reason.trim());
+        run.markCancelled(reason);
         return SprayRunResponse.from(run);
     }
 
@@ -158,13 +147,6 @@ public class SprayRunService {
         SprayRun run = runRepository.findWithDetailsById(id).orElseThrow(() -> new NotFoundException("Spray dryer run", id));
         PlantAccess.require(run.getPlant().getId());
         return run;
-    }
-
-    private static void requireDraft(SprayRun run, String action) {
-        if (run.getStatus() != DocStatus.DRAFT) {
-            throw new BusinessException("Only a draft can be " + action + ". " + run.getRunNo() + " is "
-                    + run.getStatus().name().toLowerCase(Locale.ROOT));
-        }
     }
 
     private static void requireWaiting(BodyBatch batch) {
@@ -184,9 +166,7 @@ public class SprayRunService {
         ProductionRules.requireOrder(req.runStart(), req.runEnd(), "The run end");
         run.setProdDate(req.prodDate());
 
-        Shift shift = shiftService.find(req.shiftId());
-        requireActiveIfChanged(shift.isActive(), run.getShift(), shift, "Shift " + shift.getCode());
-        run.setShift(shift);
+        run.setShift(requireShift(shiftService, req.shiftId(), run.getShift()));
         run.setSprayDryer(requireMachine(machineRepository, req.sprayDryerId(), run.getPlant(), MachineType.SPRAY_DRYER,
                 run.getSprayDryer()));
         run.setSilo(requireMachine(machineRepository, req.siloId(), run.getPlant(), MachineType.SILO, run.getSilo()));
@@ -200,9 +180,8 @@ public class SprayRunService {
         run.setOutletTemp(req.outletTemp());
         run.setRemarks(Text.trimToNull(req.remarks()));
 
-        Map<Long, BodyBatch> batches = batchRepository.findAllById(
-                        req.batches().stream().map(SprayRunRequest.BatchUse::bodyBatchId).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(BaseEntity::getId, Function.identity()));
+        Map<Long, BodyBatch> batches = Entities.byId(batchRepository.findAllById(
+                req.batches().stream().map(SprayRunRequest.BatchUse::bodyBatchId).collect(Collectors.toSet())));
 
         run.getBatches().clear();
         Set<Long> seen = new HashSet<>();

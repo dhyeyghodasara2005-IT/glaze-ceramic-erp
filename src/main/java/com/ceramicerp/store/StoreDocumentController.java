@@ -1,5 +1,6 @@
 package com.ceramicerp.store;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.common.PageResponse;
 import com.ceramicerp.store.dto.CancelRequest;
 import com.ceramicerp.store.dto.StoreDocumentRequest;

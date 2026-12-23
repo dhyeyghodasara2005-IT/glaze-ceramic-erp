@@ -1,8 +1,8 @@
 package com.ceramicerp.production.dto;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.production.PressEntry;
 import com.ceramicerp.production.PressEntryPowder;
-import com.ceramicerp.store.DocStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;

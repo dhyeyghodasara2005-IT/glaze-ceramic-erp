@@ -1,18 +1,17 @@
 package com.ceramicerp.master;
 
+import com.ceramicerp.common.Entities;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
 import com.ceramicerp.master.dto.DesignRequest;
 import com.ceramicerp.master.dto.DesignResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Locale;
 
 /**
  * Business rules for designs:
@@ -32,11 +31,9 @@ public class DesignService {
     @Transactional(readOnly = true)
     public PageResponse<DesignResponse> search(String search, Long categoryId, Long sizeId, Long finishId,
                                                Boolean active, int page, int size) {
-        String pattern = Text.trimToNull(search) == null
-                ? null
-                : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+        String pattern = Text.likePattern(search);
         // page >= 0, page size between 1 and 100, sorted by code
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by("code"));
+        var pageable = Pages.of(page, size, Sort.by("code"));
         var result = designRepository.search(pattern, categoryId, sizeId, finishId, active, pageable);
         return PageResponse.of(result, DesignResponse::from);
     }
@@ -74,9 +71,9 @@ public class DesignService {
         TileSize tileSize = tileSizeService.find(req.sizeId());
         Finish finish = finishService.find(req.finishId());
 
-        MasterRules.requireActiveIfChanged(category.isActive(), d.getCategory(), category, "Category", category.getCode());
-        MasterRules.requireActiveIfChanged(tileSize.isActive(), d.getTileSize(), tileSize, "Size", tileSize.getCode());
-        MasterRules.requireActiveIfChanged(finish.isActive(), d.getFinish(), finish, "Finish", finish.getCode());
+        Entities.requireActiveIfChanged(category.isActive(), d.getCategory(), category, "Category " + category.getCode());
+        Entities.requireActiveIfChanged(tileSize.isActive(), d.getTileSize(), tileSize, "Size " + tileSize.getCode());
+        Entities.requireActiveIfChanged(finish.isActive(), d.getFinish(), finish, "Finish " + finish.getCode());
 
         d.setCode(code);
         d.setName(req.name().trim());

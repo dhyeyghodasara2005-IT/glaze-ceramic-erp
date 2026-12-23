@@ -1,7 +1,7 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.common.BaseEntity;
-import com.ceramicerp.common.Text;
+import com.ceramicerp.common.PlantTime;
+import com.ceramicerp.common.Ratios;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
 import com.ceramicerp.master.Grade;
@@ -9,42 +9,35 @@ import com.ceramicerp.master.GradeRepository;
 import com.ceramicerp.master.Machine;
 import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.master.MachineType;
+import com.ceramicerp.master.Shift;
+import com.ceramicerp.master.ShiftService;
 import com.ceramicerp.master.TileSize;
 import com.ceramicerp.organization.Plant;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Optional;
+
+import static com.ceramicerp.common.Entities.requireActiveIfChanged;
 
 /** Checks shared by every production entry. */
 final class ProductionRules {
 
-    /** The plants are in India: "now" on the shop floor is Indian time, whatever zone the server runs in. */
-    static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
-
     private ProductionRules() {
     }
 
-    static LocalDateTime now() {
-        return LocalDateTime.now(PLANT_ZONE);
-    }
-
     static void requireNotFuture(LocalDate prodDate) {
-        if (prodDate.isAfter(now().toLocalDate())) {
+        if (prodDate.isAfter(PlantTime.today())) {
             throw new BusinessException("The production date can't be in the future");
         }
     }
 
     /** A few minutes of slack, because phone clocks are never exactly right. */
     static void requireNotFuture(LocalDateTime time, String what) {
-        if (time.isAfter(now().plusMinutes(10))) {
+        if (time.isAfter(PlantTime.now().plusMinutes(10))) {
             throw new BusinessException(what + " can't be in the future");
         }
     }
@@ -68,27 +61,16 @@ final class ProductionRules {
         return m;
     }
 
-    /** Same rule as the masters: an inactive record may stay, but can't be newly picked. */
-    static void requireActiveIfChanged(boolean active, BaseEntity current, BaseEntity chosen, String what) {
-        boolean unchanged = current != null && current.getId().equals(chosen.getId());
-        if (!active && !unchanged) {
-            throw new BusinessException(what + " is inactive. Choose an active one.");
-        }
+    /** Finds the chosen shift, which must be active (unless it was already chosen). */
+    static Shift requireShift(ShiftService shifts, Long id, Shift current) {
+        Shift shift = shifts.find(id);
+        requireActiveIfChanged(shift.isActive(), current, shift, "Shift " + shift.getCode());
+        return shift;
     }
 
     /** BALL_MILL -> "ball mill" */
     static String label(MachineType type) {
         return type.name().toLowerCase(Locale.ROOT).replace('_', ' ');
-    }
-
-    static String pattern(String search) {
-        return Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
-    }
-
-    /** Newest first. */
-    static Pageable page(int page, int size) {
-        return PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
-                Sort.by(Sort.Order.desc("prodDate"), Sort.Order.desc("id")));
     }
 
     /**
@@ -107,8 +89,7 @@ final class ProductionRules {
 
     /** part / whole x 100 with 2 decimals, or null when the whole is 0. */
     static BigDecimal pct(long part, long whole) {
-        return whole == 0 ? null
-                : BigDecimal.valueOf(part * 100).divide(BigDecimal.valueOf(whole), 2, RoundingMode.HALF_UP);
+        return Ratios.pct(part, whole, 2);
     }
 
     /** The best grade a tile can be sold as: the active, sellable grade with the lowest sort order (Premium). */

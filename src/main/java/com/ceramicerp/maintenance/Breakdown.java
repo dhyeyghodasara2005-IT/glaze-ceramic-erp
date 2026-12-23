@@ -1,6 +1,6 @@
 package com.ceramicerp.maintenance;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.CancellableEntity;
 import com.ceramicerp.master.Machine;
 import com.ceramicerp.organization.Plant;
 import com.ceramicerp.store.StoreDocument;
@@ -30,7 +30,7 @@ import java.util.List;
 @Setter
 @Entity
 @Table(name = "breakdowns")
-public class Breakdown extends BaseEntity {
+public class Breakdown extends CancellableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -88,13 +88,6 @@ public class Breakdown extends BaseEntity {
 
     @Column(length = 100)
     private String closedBy;
-
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
 
     @OneToMany(mappedBy = "breakdown", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("lineNo ASC")

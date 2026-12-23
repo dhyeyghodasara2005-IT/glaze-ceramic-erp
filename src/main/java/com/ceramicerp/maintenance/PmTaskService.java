@@ -1,5 +1,6 @@
 package com.ceramicerp.maintenance;
 
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -17,7 +18,6 @@ import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.numbering.DocumentNumberService;
 import com.ceramicerp.organization.Plant;
 import com.ceramicerp.organization.PlantService;
-import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
 import com.ceramicerp.store.StoreDocument;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -66,7 +65,7 @@ public class PmTaskService {
         LocalDate dueBy = due == null || due == DueStatus.LATER ? null
                 : due == DueStatus.OVERDUE ? today.minusDays(1)
                 : due == DueStatus.TODAY ? today : today.plusDays(DueStatus.WEEK_DAYS);
-        String pattern = Text.trimToNull(search) == null ? null : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+        String pattern = Text.likePattern(search);
         return taskRepository.search(plantId, includeInactive ? null : Boolean.TRUE, machineId, dueBy, pattern).stream()
                 .map(t -> summary(t, today))
                 .toList();
@@ -80,8 +79,7 @@ public class PmTaskService {
     /** The same job for one or more machines of the plant (e.g. both presses). */
     @Transactional
     public List<PmTaskSummary> create(PmTaskRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         List<PmTaskSummary> created = new ArrayList<>();
         for (Long machineId : req.machineIds().stream().distinct().toList()) {
             PmTask t = new PmTask();
@@ -176,9 +174,7 @@ public class PmTaskService {
         }
         spareIssues.undo(job.getIssueDocument(), "Preventive job " + job.getJobNo() + " cancelled: " + reason.trim());
         job.setStatus(PmJobStatus.CANCELLED);
-        job.setCancelledAt(Instant.now());
-        job.setCancelledBy(CurrentUser.get().getUsername());
-        job.setCancelReason(reason.trim());
+        job.markCancelled(reason);
         t.setNextDue(job.getWasDue());
         t.setLastDone(job.getPreviousLastDone());
         return toResponse(t);
@@ -261,7 +257,7 @@ public class PmTaskService {
     }
 
     private static LocalDate today() {
-        return LocalDate.now(BreakdownService.PLANT_ZONE);
+        return PlantTime.today();
     }
 
     /**

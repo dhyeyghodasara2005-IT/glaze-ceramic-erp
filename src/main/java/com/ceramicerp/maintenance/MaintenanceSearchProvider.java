@@ -1,5 +1,6 @@
 package com.ceramicerp.maintenance;
 
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.search.SearchHit;
 import com.ceramicerp.search.SearchProvider;
 import com.ceramicerp.search.SearchQueries;
@@ -50,7 +51,7 @@ class MaintenanceSearchProvider implements SearchProvider {
                 .toList();
         term.best(jobs, limit, PmJob::getJobNo, j -> j.getTask().getTitle()).forEach(j -> hits.add(new SearchHit(
                 "pm-job", j.getTask().getId(), j.getJobNo(), j.getTask().getMachine().getName() + ": " + j.getTask().getTitle(),
-                j.getDoneOn().format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
+                j.getDoneOn().format(PlantTime.DAY)
                         + (j.getDoneBy() == null ? "" : " · " + j.getDoneBy()),
                 j.getStatus() == PmJobStatus.DONE)));
         return hits;

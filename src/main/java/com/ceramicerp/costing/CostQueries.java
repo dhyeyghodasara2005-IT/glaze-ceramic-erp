@@ -1,8 +1,8 @@
 package com.ceramicerp.costing;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.master.TileSize;
 import com.ceramicerp.production.LineStage;
-import com.ceramicerp.store.DocStatus;
 import com.ceramicerp.store.StoreDocType;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;

@@ -1,6 +1,7 @@
 package com.ceramicerp.energy;
 
-import com.ceramicerp.common.exception.BusinessException;
+import com.ceramicerp.common.PlantTime;
+import com.ceramicerp.common.Ratios;
 import com.ceramicerp.energy.dto.CostableUse;
 import com.ceramicerp.energy.dto.EnergyUse;
 import com.ceramicerp.energy.dto.MeterResponse;
@@ -15,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -34,7 +34,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class EnergyService {
 
-    private static final int MAX_DAYS = 366;
     /** The kinds with a main meter and section meters under it. */
     private static final Set<MeterKind> SUB_METERED = Set.of(MeterKind.GAS, MeterKind.POWER);
 
@@ -46,13 +45,7 @@ public class EnergyService {
     @Transactional(readOnly = true)
     public EnergyUse use(Long plantId, LocalDate from, LocalDate to) {
         PlantAccess.require(plantId);
-        if (from.isAfter(to)) {
-            throw new BusinessException("The period starts after it ends");
-        }
-        long days = ChronoUnit.DAYS.between(from, to) + 1;
-        if (days > MAX_DAYS) {
-            throw new BusinessException("Choose a period of at most a year");
-        }
+        long days = PlantTime.requirePeriod(from, to);
         List<Meter> meters = meterRepository.findByPlantIdOrderBySortOrderAscCodeAsc(plantId);
         List<MeterReading> readings = readingRepository.usedBetween(plantId, from, to);
         Map<Long, List<MeterReading>> byMeter = readings.stream().collect(Collectors.groupingBy(r -> r.getMeter().getId()));
@@ -73,9 +66,9 @@ public class EnergyService {
         BigDecimal hours = used(readings, m -> m.getKind() == MeterKind.RUN_HOURS);
         BigDecimal diesel = used(readings, m -> m.getKind() == MeterKind.DIESEL);
         EnergyUse.Totals totals = new EnergyUse.Totals(gasMain, unitOf(meters, mainGas), gasKiln, unitOf(meters, kilnGas),
-                scale(fired), per(gasKiln, fired), powerMain, scale(packed), per(powerMain, packed), per(gasMain, packed),
-                coal, scale(powder), per(coal, powder), used(readings, m -> m.getKind() == MeterKind.PROPANE),
-                used(readings, m -> m.getKind() == MeterKind.LNG), hours, diesel, per(diesel, hours));
+                scale(fired), Ratios.per(gasKiln, fired, 3), powerMain, scale(packed), Ratios.per(powerMain, packed, 3), Ratios.per(gasMain, packed, 3),
+                coal, scale(powder), Ratios.per(coal, powder, 3), used(readings, m -> m.getKind() == MeterKind.PROPANE),
+                used(readings, m -> m.getKind() == MeterKind.LNG), hours, diesel, Ratios.per(diesel, hours, 3));
 
         // per production day, for the charts
         List<EnergyUse.Day> perDay = new ArrayList<>();
@@ -217,7 +210,7 @@ public class EnergyService {
      * from a register). It isn't missing readings from before then.
      */
     private LocalDate inUseSince(Meter m) {
-        LocalDate set = m.getCreatedAt() == null ? LocalDate.MIN : m.getCreatedAt().atZone(Rounds.PLANT_ZONE).toLocalDate();
+        LocalDate set = m.getCreatedAt() == null ? LocalDate.MIN : m.getCreatedAt().atZone(PlantTime.ZONE).toLocalDate();
         return readingRepository.findFirstByMeterIdOrderByReadOnAsc(m.getId())
                 .map(MeterReading::getReadOn)
                 .filter(first -> first.isBefore(set))
@@ -261,9 +254,6 @@ public class EnergyService {
         return meters.stream().filter(which).map(Meter::getUnit).findFirst().orElse(null);
     }
 
-    private static BigDecimal per(BigDecimal amount, BigDecimal base) {
-        return amount == null || base == null || base.signum() == 0 ? null : amount.divide(base, 3, RoundingMode.HALF_UP);
-    }
 
     private static BigDecimal scale(BigDecimal n) {
         return n == null ? null : n.setScale(2, RoundingMode.HALF_UP);

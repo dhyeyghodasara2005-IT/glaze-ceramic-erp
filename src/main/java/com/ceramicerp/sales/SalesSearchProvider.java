@@ -1,5 +1,6 @@
 package com.ceramicerp.sales;
 
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.search.SearchHit;
 import com.ceramicerp.search.SearchProvider;
 import com.ceramicerp.search.SearchQueries;
@@ -19,7 +20,7 @@ import java.util.Locale;
 @RequiredArgsConstructor
 class SalesSearchProvider implements SearchProvider {
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter DATE = PlantTime.DAY;
 
     private final EntityManager em;
 

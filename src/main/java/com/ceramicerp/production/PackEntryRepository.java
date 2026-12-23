@@ -1,10 +1,10 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.production.dto.GradeCount;
 import com.ceramicerp.production.dto.LotCount;
 import com.ceramicerp.production.dto.PackTotals;
 import com.ceramicerp.production.dto.PackedBatch;
-import com.ceramicerp.store.DocStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -44,7 +44,7 @@ public interface PackEntryRepository extends JpaRepository<PackEntry, Long> {
             select new com.ceramicerp.production.dto.PackTotals(e.lot.id, count(e), sum(e.tilesSorted), sum(e.broken),
                    sum(e.piecesPacked), sum(e.boxes))
             from PackEntry e
-            where e.lot.id in :lotIds and e.status = com.ceramicerp.store.DocStatus.POSTED
+            where e.lot.id in :lotIds and e.status = com.ceramicerp.common.DocStatus.POSTED
             group by e.lot.id
             """)
     List<PackTotals> totalsForLots(@Param("lotIds") Collection<Long> lotIds);
@@ -54,7 +54,7 @@ public interface PackEntryRepository extends JpaRepository<PackEntry, Long> {
             select new com.ceramicerp.production.dto.PackedBatch(g.id, g.code, g.name, g.sortOrder, l.shade, l.caliber,
                    sum(l.boxes), sum(l.pieces))
             from PackEntryLine l join l.grade g
-            where l.entry.lot.id = :lotId and l.entry.status = com.ceramicerp.store.DocStatus.POSTED
+            where l.entry.lot.id = :lotId and l.entry.status = com.ceramicerp.common.DocStatus.POSTED
             group by g.id, g.code, g.name, g.sortOrder, l.shade, l.caliber
             order by g.sortOrder, l.shade, l.caliber
             """)
@@ -65,7 +65,7 @@ public interface PackEntryRepository extends JpaRepository<PackEntry, Long> {
             select new com.ceramicerp.production.dto.LotCount(l.entry.lot.id, sum(l.pieces))
             from PackEntryLine l
             where l.entry.lot.id in :lotIds and l.grade.id = :gradeId
-              and l.entry.status = com.ceramicerp.store.DocStatus.POSTED
+              and l.entry.status = com.ceramicerp.common.DocStatus.POSTED
             group by l.entry.lot.id
             """)
     List<LotCount> piecesOfGrade(@Param("lotIds") Collection<Long> lotIds, @Param("gradeId") Long gradeId);
@@ -75,7 +75,7 @@ public interface PackEntryRepository extends JpaRepository<PackEntry, Long> {
             select new com.ceramicerp.production.dto.GradeCount(g.id, g.code, g.name, g.sortOrder, sum(l.boxes), sum(l.pieces))
             from PackEntryLine l join l.grade g
             where l.entry.plant.id = :plantId and l.entry.prodDate = :prodDate
-              and l.entry.status = com.ceramicerp.store.DocStatus.POSTED
+              and l.entry.status = com.ceramicerp.common.DocStatus.POSTED
             group by g.id, g.code, g.name, g.sortOrder
             order by g.sortOrder
             """)
@@ -84,14 +84,14 @@ public interface PackEntryRepository extends JpaRepository<PackEntry, Long> {
     /** Shades a lot has used (drafts too: the next shift often continues a shade). */
     @Query("""
             select distinct l.shade from PackEntryLine l
-            where l.entry.lot.id = :lotId and l.entry.status <> com.ceramicerp.store.DocStatus.CANCELLED
+            where l.entry.lot.id = :lotId and l.entry.status <> com.ceramicerp.common.DocStatus.CANCELLED
             order by l.shade
             """)
     List<String> shadesOfLot(@Param("lotId") Long lotId);
 
     @Query("""
             select distinct l.caliber from PackEntryLine l
-            where l.entry.lot.id = :lotId and l.entry.status <> com.ceramicerp.store.DocStatus.CANCELLED
+            where l.entry.lot.id = :lotId and l.entry.status <> com.ceramicerp.common.DocStatus.CANCELLED
             order by l.caliber
             """)
     List<String> calibersOfLot(@Param("lotId") Long lotId);

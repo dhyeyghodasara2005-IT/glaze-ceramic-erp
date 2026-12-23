@@ -1,9 +1,9 @@
 package com.ceramicerp.dashboard;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.master.TileSize;
 import com.ceramicerp.production.LineStage;
 import com.ceramicerp.sales.SalesOrderStatus;
-import com.ceramicerp.store.DocStatus;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;

@@ -1,5 +1,6 @@
 package com.ceramicerp.costing;
 
+import com.ceramicerp.common.Ratios;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.costing.dto.CostSheet;
 import com.ceramicerp.costing.dto.CostTrend;
@@ -87,7 +88,7 @@ public class CostSheetService {
         BigDecimal total = drafts.stream().map(d -> d.amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         List<CostSheet.Line> lines = drafts.stream().map(d -> d.line(packed.sqm(), total)).toList();
         return new CostSheet(ym.toString(), from, to, end.isAfter(today), packed.sqm(), packed.boxes(), total,
-                per(total, packed.sqm()), packed.boxes() == 0 ? null : per(total, BigDecimal.valueOf(packed.boxes())), lines, fuelInStore);
+                Ratios.per(total, packed.sqm(), 2), packed.boxes() == 0 ? null : Ratios.per(total, BigDecimal.valueOf(packed.boxes()), 2), lines, fuelInStore);
     }
 
     /** Store issues per material group, the biggest first. Returns the fuel issued, which isn't added. */
@@ -166,10 +167,6 @@ public class CostSheetService {
                 });
     }
 
-    /** null when there is nothing to divide by. */
-    private static BigDecimal per(BigDecimal amount, BigDecimal base) {
-        return base == null || base.signum() == 0 ? null : amount.divide(base, 2, RoundingMode.HALF_UP);
-    }
 
     private record RateKey(MeterKind kind, MeterUnit unit) {
     }
@@ -197,7 +194,7 @@ public class CostSheetService {
             boolean energy = section == CostSheet.Section.ENERGY;
             return new CostSheet.Line(section, code, name, quantity.signum() == 0 ? null : quantity, unit,
                     energy && priced.signum() > 0 && amount.signum() > 0 ? amount.divide(priced, 4, RoundingMode.HALF_UP) : null,
-                    amount, per(amount, sqm),
+                    amount, Ratios.per(amount, sqm, 2),
                     total.signum() == 0 ? null : amount.multiply(BigDecimal.valueOf(100)).divide(total, 1, RoundingMode.HALF_UP),
                     unpriced.signum() == 0 ? null : unpriced, unpricedWorkers == 0 ? null : unpricedWorkers,
                     missing == 0 ? null : missing, fromSections ? Boolean.TRUE : null);

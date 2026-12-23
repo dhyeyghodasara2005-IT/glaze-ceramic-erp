@@ -1,6 +1,6 @@
 package com.ceramicerp.maintenance;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.CancellableEntity;
 import com.ceramicerp.organization.Plant;
 import com.ceramicerp.store.StoreDocument;
 import jakarta.persistence.CascadeType;
@@ -19,7 +19,6 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -30,7 +29,7 @@ import java.util.List;
 @Setter
 @Entity
 @Table(name = "pm_jobs")
-public class PmJob extends BaseEntity {
+public class PmJob extends CancellableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plant_id", nullable = false)
@@ -72,13 +71,6 @@ public class PmJob extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "issue_document_id")
     private StoreDocument issueDocument;
-
-    private Instant cancelledAt;
-
-    @Column(length = 100)
-    private String cancelledBy;
-
-    private String cancelReason;
 
     @OneToMany(mappedBy = "job", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("lineNo ASC")

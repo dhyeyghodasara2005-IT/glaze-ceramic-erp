@@ -1,7 +1,8 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.common.BaseEntity;
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.NotFoundException;
@@ -11,8 +12,6 @@ import com.ceramicerp.master.Machine;
 import com.ceramicerp.master.MachineRepository;
 import com.ceramicerp.master.MachineType;
 import com.ceramicerp.master.Material;
-import com.ceramicerp.master.MaterialRepository;
-import com.ceramicerp.master.Shift;
 import com.ceramicerp.master.ShiftService;
 import com.ceramicerp.numbering.DocumentNumberService;
 import com.ceramicerp.organization.Plant;
@@ -23,11 +22,10 @@ import com.ceramicerp.production.dto.BodyBatchSummary;
 import com.ceramicerp.production.dto.DischargeRequest;
 import com.ceramicerp.security.CurrentUser;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import com.ceramicerp.store.StoreDocType;
 import com.ceramicerp.store.StoreDocumentService;
+import com.ceramicerp.store.StoreLineLookup;
 import com.ceramicerp.store.StoreLocation;
-import com.ceramicerp.store.StoreLocationRepository;
 import com.ceramicerp.store.dto.StoreDocumentRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,14 +35,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-import static com.ceramicerp.production.ProductionRules.requireActiveIfChanged;
+import static com.ceramicerp.common.Entities.requireActiveIfChanged;
 import static com.ceramicerp.production.ProductionRules.requireMachine;
 import static com.ceramicerp.production.ProductionRules.requireNotFuture;
+import static com.ceramicerp.production.ProductionRules.requireShift;
 
 /**
  * Ball mill charges (body batches).
@@ -64,8 +59,7 @@ public class BodyBatchService {
     private final BodyBatchRepository batchRepository;
     private final SprayRunBatchRepository runBatchRepository;
     private final MachineRepository machineRepository;
-    private final MaterialRepository materialRepository;
-    private final StoreLocationRepository locationRepository;
+    private final StoreLineLookup lineLookup;
     private final PlantService plantService;
     private final ShiftService shiftService;
     private final BodyRecipeService recipeService;
@@ -76,8 +70,8 @@ public class BodyBatchService {
     public PageResponse<BodyBatchSummary> search(Long plantId, BodyBatchStatus status, LocalDate from, LocalDate to,
                                                  String search, int page, int size) {
         PlantAccess.require(plantId);
-        return PageResponse.of(batchRepository.search(plantId, status, from, to, ProductionRules.pattern(search),
-                ProductionRules.page(page, size)), BodyBatchSummary::from);
+        return PageResponse.of(batchRepository.search(plantId, status, from, to, Text.likePattern(search),
+                Pages.newestFirst(page, size, "prodDate")), BodyBatchSummary::from);
     }
 
     @Transactional(readOnly = true)
@@ -87,8 +81,7 @@ public class BodyBatchService {
 
     @Transactional
     public BodyBatchResponse create(BodyBatchRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         BodyBatch batch = new BodyBatch();
         batch.setPlant(plant);
         apply(batch, req);
@@ -175,9 +168,7 @@ public class BodyBatchService {
 
         storeDocumentService.cancelFor(batch.getIssueDocument(), "Body batch " + batch.getBatchNo() + " cancelled: " + reason.trim());
         batch.setStatus(BodyBatchStatus.CANCELLED);
-        batch.setCancelledAt(Instant.now());
-        batch.setCancelledBy(CurrentUser.get().getUsername());
-        batch.setCancelReason(reason.trim());
+        batch.markCancelled(reason);
         return toResponse(batch);
     }
 
@@ -223,9 +214,7 @@ public class BodyBatchService {
         ProductionRules.requireNotFuture(req.millingStart(), "The milling start");
         batch.setProdDate(req.prodDate());
 
-        Shift shift = shiftService.find(req.shiftId());
-        requireActiveIfChanged(shift.isActive(), batch.getShift(), shift, "Shift " + shift.getCode());
-        batch.setShift(shift);
+        batch.setShift(requireShift(shiftService, req.shiftId(), batch.getShift()));
 
         Machine mill = requireMachine(machineRepository, req.ballMillId(), batch.getPlant(), MachineType.BALL_MILL,
                 batch.getBallMill());
@@ -247,37 +236,18 @@ public class BodyBatchService {
 
     /** Same idea as store documents: replace all lines; old materials / godowns may stay even if inactive now. */
     private void applyLines(BodyBatch batch, List<BodyBatchRequest.Line> reqLines) {
-        Set<Long> oldMaterials = batch.getLines().stream().map(l -> l.getMaterial().getId()).collect(Collectors.toSet());
-        Set<Long> oldLocations = batch.getLines().stream().map(l -> l.getLocation().getId()).collect(Collectors.toSet());
-        Map<Long, Material> materials = byId(materialRepository.findAllById(
-                reqLines.stream().map(BodyBatchRequest.Line::materialId).collect(Collectors.toSet())));
-        Map<Long, StoreLocation> locations = byId(locationRepository.findAllById(
-                reqLines.stream().map(BodyBatchRequest.Line::locationId).collect(Collectors.toSet())));
+        StoreLineLookup.Found found = lineLookup.load(batch.getPlant(), batch.getLines(),
+                reqLines.stream().map(BodyBatchRequest.Line::materialId).toList(),
+                reqLines.stream().map(BodyBatchRequest.Line::locationId).toList());
 
         batch.getLines().clear();
         int lineNo = 0;
         for (BodyBatchRequest.Line r : reqLines) {
             lineNo++;
             String at = "Line " + lineNo + ": ";
-            Material material = materials.get(r.materialId());
-            if (material == null) {
-                throw new NotFoundException("Material", r.materialId());
-            }
-            if (!material.isActive() && !oldMaterials.contains(material.getId())) {
-                throw new BusinessException(at + "material " + material.getCode() + " is inactive");
-            }
-            StoreLocation location = locations.get(r.locationId());
-            if (location == null || !location.getPlant().getId().equals(batch.getPlant().getId())) {
-                throw new BusinessException(at + "choose a godown of plant " + batch.getPlant().getCode());
-            }
-            if (!location.isActive() && !oldLocations.contains(location.getId())) {
-                throw new BusinessException(at + "godown " + location.getCode() + " is inactive");
-            }
-            int decimals = material.getUnit().getDecimals();
-            if (r.quantity().stripTrailingZeros().scale() > decimals) {
-                throw new BusinessException(at + "quantity in " + material.getUnit().getCode() + " can have at most "
-                        + decimals + " decimal places");
-            }
+            Material material = found.material(r.materialId(), at);
+            StoreLocation location = found.location(r.locationId(), at);
+            StoreLineLookup.requireDecimals(r.quantity(), material.getUnit(), at);
 
             BodyBatchLine line = new BodyBatchLine();
             line.setBatch(batch);
@@ -287,9 +257,5 @@ public class BodyBatchService {
             line.setQuantity(r.quantity());
             batch.getLines().add(line);
         }
-    }
-
-    private static <T extends BaseEntity> Map<Long, T> byId(List<T> items) {
-        return items.stream().collect(Collectors.toMap(BaseEntity::getId, Function.identity()));
     }
 }

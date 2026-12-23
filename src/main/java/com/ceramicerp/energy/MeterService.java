@@ -39,8 +39,7 @@ public class MeterService {
 
     @Transactional
     public MeterResponse create(MeterRequest req) {
-        Plant plant = plantService.find(req.plantId());
-        PlantAccess.require(plant.getId());
+        Plant plant = plantService.findWithAccess(req.plantId());
         String code = Text.upperOrNull(req.code());
         if (meterRepository.existsByPlantIdAndCodeIgnoreCase(plant.getId(), code)) {
             throw new BusinessException("Meter code " + code + " already exists in plant " + plant.getCode());

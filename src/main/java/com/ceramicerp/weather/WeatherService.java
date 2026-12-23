@@ -1,5 +1,6 @@
 package com.ceramicerp.weather;
 
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.master.Shift;
 import com.ceramicerp.master.ShiftRepository;
@@ -22,7 +23,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,7 +42,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class WeatherService {
 
-    public static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
 
     /** The most the service accepts. On a plant's first run, ask for all of it (it answers with what it has). */
     private static final int MAX_PAST_DAYS = 92;
@@ -96,7 +95,7 @@ public class WeatherService {
 
     /** The call to the service stays outside the transaction: a database connection never waits on the internet. */
     private void collect(Plant plant) {
-        LocalDateTime now = LocalDateTime.now(PLANT_ZONE);
+        LocalDateTime now = PlantTime.now();
         int pastDays = readingRepository.findFirstByPlantIdOrderByReadingHourDesc(plant.getId())
                 .map(r -> (int) Math.min(MAX_PAST_DAYS, ChronoUnit.DAYS.between(r.getReadingHour().toLocalDate(), now.toLocalDate()) + 1))
                 .orElse(MAX_PAST_DAYS);
@@ -138,7 +137,7 @@ public class WeatherService {
         Plant plant = plantService.find(plantId);
         WeatherReading latest = readingRepository.findFirstByPlantIdOrderByReadingHourDesc(plantId).orElse(null);
         boolean stale = latest != null
-                && latest.getReadingHour().isBefore(LocalDateTime.now(PLANT_ZONE).minusHours(STALE_AFTER_HOURS));
+                && latest.getReadingHour().isBefore(PlantTime.now().minusHours(STALE_AFTER_HOURS));
         return new WeatherStatus(enabled, plant.getLatitude() != null && plant.getLongitude() != null, stale,
                 latest == null ? null : latest.getReadingHour(), latest == null ? null : latest.getTemperatureC(),
                 latest == null ? null : latest.getHumidityPct(), latest == null ? null : latest.getRainMm());

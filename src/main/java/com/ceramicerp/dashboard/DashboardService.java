@@ -1,20 +1,21 @@
 package com.ceramicerp.dashboard;
 
-import com.ceramicerp.common.exception.BusinessException;
+import com.ceramicerp.common.PlantTime;
+import com.ceramicerp.common.Ratios;
 import com.ceramicerp.dashboard.DashboardQueries.DispatchRow;
 import com.ceramicerp.dashboard.DashboardQueries.GradeRow;
 import com.ceramicerp.dashboard.DashboardQueries.StageRow;
 import com.ceramicerp.dashboard.dto.DashboardResponse;
 import com.ceramicerp.dashboard.dto.DashboardResponse.Attention;
+import com.ceramicerp.energy.EnergyService;
+import com.ceramicerp.energy.dto.EnergyUse;
 import com.ceramicerp.fg.FgPillar;
 import com.ceramicerp.fg.FgStock;
 import com.ceramicerp.fg.FgStockRepository;
 import com.ceramicerp.fg.dto.FgStockRow;
-import com.ceramicerp.energy.EnergyService;
-import com.ceramicerp.energy.dto.EnergyUse;
 import com.ceramicerp.lab.LabService;
-import com.ceramicerp.labour.AttendanceService;
 import com.ceramicerp.lab.dto.LabSample;
+import com.ceramicerp.labour.AttendanceService;
 import com.ceramicerp.maintenance.DowntimeService;
 import com.ceramicerp.maintenance.PmTaskService;
 import com.ceramicerp.maintenance.dto.DowntimeResponse;
@@ -30,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -51,8 +51,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DashboardService {
 
-    /** A year at most: the daily chart and the queries stay quick. */
-    private static final int MAX_DAYS = 366;
     private static final int TOP_DESIGNS = 5;
 
     private final DashboardQueries queries;
@@ -67,13 +65,7 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public DashboardResponse get(Long plantId, LocalDate from, LocalDate to) {
         PlantAccess.require(plantId);
-        if (from.isAfter(to)) {
-            throw new BusinessException("The period starts after it ends");
-        }
-        long days = ChronoUnit.DAYS.between(from, to) + 1;
-        if (days > MAX_DAYS) {
-            throw new BusinessException("Choose a period of at most a year");
-        }
+        long days = PlantTime.requirePeriod(from, to);
         // The dashboard is the whole plant: whoever may open it (DASHBOARD_VIEW, checked by the controller: the owner
         // and Accounts) sees every section. Supervisors don't come here; they start on their own section's screen.
         List<Attention> attention = new ArrayList<>();
@@ -161,8 +153,8 @@ public class DashboardService {
                 : sum(stages.values().stream().map(StageRow::powerKwh).filter(Objects::nonNull).toList());
 
         return new DashboardResponse.Production(boxes, scale(sqm), scale(before), top == null ? null : top.getName(),
-                pct(topBoxes, boxes), shares(grades, boxes), funnel, pct(pack.packed(), press.pressed()), gas, gasUnit,
-                scale(fired), per(gas, fired), power.signum() == 0 ? null : power, per(power, sqm));
+                Ratios.pct(topBoxes, boxes, 1), shares(grades, boxes), funnel, Ratios.pct(pack.packed(), press.pressed(), 1), gas, gasUnit,
+                scale(fired), Ratios.per(gas, fired, 3), power.signum() == 0 ? null : power, Ratios.per(power, sqm, 3));
     }
 
     private static DashboardResponse.Stage stage(String key, StageRow row) {
@@ -173,7 +165,7 @@ public class DashboardService {
     private static List<DashboardResponse.GradeShare> shares(List<GradeRow> rows, long total) {
         return rows.stream()
                 .map(r -> new DashboardResponse.GradeShare(r.code(), r.name(), r.sortOrder(), (int) r.boxes(),
-                        scale(r.sqm()), pct(r.boxes(), total)))
+                        scale(r.sqm()), Ratios.pct(r.boxes(), total, 1)))
                 .toList();
     }
 
@@ -193,7 +185,7 @@ public class DashboardService {
             FgStockRow first = list.get(0);
             int b = list.stream().mapToInt(FgStockRow::boxes).sum();
             return new DashboardResponse.GradeShare(first.gradeCode(), first.gradeName(), first.gradeSortOrder(), b,
-                    scale(sum(list.stream().map(FgStockRow::sqm).toList())), pct(b, boxes));
+                    scale(sum(list.stream().map(FgStockRow::sqm).toList())), Ratios.pct(b, boxes, 1));
         }).toList();
 
         // the designs with the most boxes
@@ -327,14 +319,5 @@ public class DashboardService {
         return value == null ? null : value.setScale(2, RoundingMode.HALF_UP);
     }
 
-    /** part / whole x 100 with 1 decimal, or null when the whole is 0. */
-    private static BigDecimal pct(long part, long whole) {
-        return whole == 0 ? null
-                : BigDecimal.valueOf(part * 100).divide(BigDecimal.valueOf(whole), 1, RoundingMode.HALF_UP);
-    }
 
-    /** amount per m², or null when either is unknown or there were no m². */
-    private static BigDecimal per(BigDecimal amount, BigDecimal sqm) {
-        return amount == null || sqm == null || sqm.signum() == 0 ? null : amount.divide(sqm, 3, RoundingMode.HALF_UP);
-    }
 }

@@ -1,6 +1,6 @@
 package com.ceramicerp.production;
 
-import com.ceramicerp.store.DocStatus;
+import com.ceramicerp.common.DocStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -43,11 +43,11 @@ public interface PressEntryRepository extends JpaRepository<PressEntry, Long> {
     @EntityGraph(attributePaths = {"shift", "press", "silo"})
     @Query("""
             select e from PressEntry e
-            where e.plant.id = :plantId and e.status = com.ceramicerp.store.DocStatus.POSTED
+            where e.plant.id = :plantId and e.status = com.ceramicerp.common.DocStatus.POSTED
               and (:anyPress = true or e.press.id in :pressIds)
               and exists (select g.id from LineEntry g
                           where g.lot.id = :lotId and g.stage = com.ceramicerp.production.LineStage.GLAZE
-                            and g.status = com.ceramicerp.store.DocStatus.POSTED
+                            and g.status = com.ceramicerp.common.DocStatus.POSTED
                             and g.prodDate = e.prodDate and g.shift = e.shift)
             order by e.prodDate, e.id
             """)

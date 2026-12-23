@@ -1,6 +1,7 @@
 package com.ceramicerp.user;
 
 import com.ceramicerp.common.PageResponse;
+import com.ceramicerp.common.Pages;
 import com.ceramicerp.common.Text;
 import com.ceramicerp.common.exception.BusinessException;
 import com.ceramicerp.common.exception.ForbiddenException;
@@ -14,7 +15,6 @@ import com.ceramicerp.user.dto.UserCreateRequest;
 import com.ceramicerp.user.dto.UserResponse;
 import com.ceramicerp.user.dto.UserUpdateRequest;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -43,10 +43,8 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public PageResponse<UserResponse> search(String search, Boolean active, int page, int size) {
-        String pattern = Text.trimToNull(search) == null
-                ? null
-                : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by("fullName"));
+        String pattern = Text.likePattern(search);
+        var pageable = Pages.of(page, size, Sort.by("fullName"));
         return PageResponse.of(userRepository.search(pattern, active, pageable), UserResponse::from);
     }
 

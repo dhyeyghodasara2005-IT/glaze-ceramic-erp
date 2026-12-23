@@ -1,11 +1,12 @@
 package com.ceramicerp.production;
 
+import com.ceramicerp.common.DocStatus;
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.master.ShiftService;
 import com.ceramicerp.production.dto.BodyBatchSummary;
 import com.ceramicerp.production.dto.BodyPrepOverview;
 import com.ceramicerp.production.dto.CurrentShiftResponse;
 import com.ceramicerp.security.PlantAccess;
-import com.ceramicerp.store.DocStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +25,10 @@ public class BodyPrepService {
 
     @Transactional(readOnly = true)
     public CurrentShiftResponse currentShift() {
-        return shiftService.current(ProductionRules.now())
+        return shiftService.current(PlantTime.now())
                 .map(c -> new CurrentShiftResponse(c.shift().getId(), c.shift().getCode(), c.shift().getName(), c.prodDate()))
                 // No shift covers this time (gaps in the shift timings): still give today's date.
-                .orElseGet(() -> new CurrentShiftResponse(null, null, null, ProductionRules.now().toLocalDate()));
+                .orElseGet(() -> new CurrentShiftResponse(null, null, null, PlantTime.now().toLocalDate()));
     }
 
     @Transactional(readOnly = true)

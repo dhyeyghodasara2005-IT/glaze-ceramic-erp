@@ -1,5 +1,6 @@
 package com.ceramicerp.energy;
 
+import com.ceramicerp.common.PlantTime;
 import com.ceramicerp.master.Shift;
 import com.ceramicerp.master.ShiftRepository;
 import com.ceramicerp.master.ShiftService;
@@ -8,7 +9,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,7 +20,6 @@ import java.util.Optional;
 @RequiredArgsConstructor
 class Rounds {
 
-    static final ZoneId PLANT_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final ShiftService shiftService;
     private final ShiftRepository shiftRepository;
@@ -42,7 +41,7 @@ class Rounds {
     /** The shift that ended last: during the Day shift of 25 Oct it is the Night shift of 24 Oct. */
     Slot lastFinished() {
         List<Shift> shifts = activeShifts();
-        LocalDateTime now = LocalDateTime.now(PLANT_ZONE);
+        LocalDateTime now = PlantTime.now();
         if (shifts.isEmpty()) {
             return new Slot(now.toLocalDate(), null);
         }
@@ -58,7 +57,7 @@ class Rounds {
 
     /** The production date running now (the night shift after midnight still belongs to yesterday). */
     LocalDate today() {
-        LocalDateTime now = LocalDateTime.now(PLANT_ZONE);
+        LocalDateTime now = PlantTime.now();
         return shiftService.current(now).map(ShiftService.CurrentShift::prodDate).orElse(now.toLocalDate());
     }
 

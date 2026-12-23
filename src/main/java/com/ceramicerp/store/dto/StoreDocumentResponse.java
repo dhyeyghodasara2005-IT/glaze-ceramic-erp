@@ -1,7 +1,7 @@
 package com.ceramicerp.store.dto;
 
+import com.ceramicerp.common.DocStatus;
 import com.ceramicerp.store.AdjustmentReason;
-import com.ceramicerp.store.DocStatus;
 import com.ceramicerp.store.StoreDocType;
 import com.ceramicerp.store.StoreDocument;
 import com.ceramicerp.store.StoreDocumentLine;
